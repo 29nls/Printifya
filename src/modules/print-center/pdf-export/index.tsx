@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { jsPDF } from "jspdf";
+import type { jsPDF } from "jspdf";
 import {
   exportPasFotoPdf,
   fitsA4,
@@ -35,13 +35,16 @@ function clampInt(raw: string, min: number, max: number): number {
 }
 
 /** Teks → PDF native (selectable) dengan kertas/margin/orientasi pilihan. */
-function buildTextPdf(
+async function buildTextPdf(
   title: string,
   body: string,
   paper: PaperSize,
   orientation: SheetOrientation,
   marginCm: number
-): jsPDF {
+): Promise<jsPDF> {
+  // ponytail: dynamic import — jspdf + html2canvas tidak ikut bundle awal.
+  // Kalau pemakaian sinkron di luar alur ekspor muncul, kembalikan ke import statis.
+  const { jsPDF } = await import("jspdf");
   const d = orientedDims(paper, orientation);
   const margin = marginCm * 10;
   const doc = new jsPDF({
@@ -157,7 +160,7 @@ export default function PdfExportPage() {
         });
         setInfo(`PDF ${paper.name} (${orientation}) siap diunduh.`);
       } else {
-        const doc = buildTextPdf(docTitle, docBody, paper, orientation, marginCm);
+        const doc = await buildTextPdf(docTitle, docBody, paper, orientation, marginCm);
         doc.save(`dokumen-${paper.id}-${orientation}.pdf`);
         setInfo(`PDF dokumen ${paper.name} (${orientation}) siap diunduh.`);
       }
@@ -187,7 +190,7 @@ export default function PdfExportPage() {
         setInfo(`PDF ${paper.name} (${orientation}) siap dibagikan.`);
       } else {
         // For documents, build PDF first then share
-        const doc = buildTextPdf(docTitle, docBody, paper, orientation, marginCm);
+        const doc = await buildTextPdf(docTitle, docBody, paper, orientation, marginCm);
         const blob = doc.output("blob");
         const filename = `dokumen-${paper.id}-${orientation}.pdf`;
         // Use native share

@@ -7,7 +7,6 @@
  * `save()` (yang memakai DOM) TIDAK dipanggil di worker — unduhan dilakukan
  * thread utama via downloadUrl. `autoPrint` ikut di-worker (murni).
  */
-import { jsPDF } from "jspdf";
 import { assembleSheet } from "./exportPdf";
 import { getPaper } from "./paperSize";
 import { fitsA4, orientedDims } from "./sheetLayout";
@@ -62,6 +61,9 @@ ctx.onmessage = async (e) => {
       );
     }
     const jpegs = await Promise.all(dataUrls.map(toJpegOnWhiteWorker));
+    // ponytail: jspdf diimpor dinamis di sini (bukan top-level) supaya modul
+    // photostudio tidak menyeret jspdf ke bundle awal; bundler memecahnya sendiri.
+    const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({
       unit: "mm",
       format: [d.widthMm, d.heightMm],

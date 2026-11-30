@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { jsPDF } from "jspdf";
 import { loadPrinters, savePrinters, type Printer } from "./printerStorage";
 import {
   buildGetPrinterAttributesPacket,
@@ -337,12 +336,15 @@ export default function NetworkPrinterPage() {
 
   /** Fallback nyata: ekspor isi job sebagai PDF (unduhan) — selalu berfungsi. */
   const fallbackPdf = (job: Job) => {
-    const doc = new jsPDF({ unit: "mm", format: "a4" });
-    doc.setFont("times", "normal");
-    doc.setFontSize(12);
-    const lines = doc.splitTextToSize(job.doc, 170);
-    doc.text(lines, 20, 30);
-    doc.save(`job-${job.id.slice(-4)}.pdf`);
+    // ponytail: jspdf dimuat saat dipakai; unduhan muncul setelah chunk siap.
+    import("jspdf").then(({ jsPDF }) => {
+      const doc = new jsPDF({ unit: "mm", format: "a4" });
+      doc.setFont("times", "normal");
+      doc.setFontSize(12);
+      const lines = doc.splitTextToSize(job.doc, 170);
+      doc.text(lines, 20, 30);
+      doc.save(`job-${job.id.slice(-4)}.pdf`);
+    });
   };
 
   const removeJob = (id: string) => {

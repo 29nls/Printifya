@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf";
+import type { jsPDF } from "jspdf";
 import {
   createWorkerClient,
   type WorkerClient,
@@ -160,6 +160,9 @@ async function buildSheetDoc(
   const d = orientedDims(p, orient);
   const urls = Array.isArray(dataUrls) ? dataUrls : [dataUrls];
   const jpegs = await Promise.all(urls.map(toJpegOnWhite));
+  // ponytail: jspdf diimpor dinamis, bukan top-level, supaya modul photo-studio
+  // tidak menyeret jspdf ke bundle awal; bundler memecahnya sendiri.
+  const { jsPDF } = await import("jspdf");
   // jsPDF v4 menormalkan format [w,h] ke potret; orientasi lanskap harus
   // dinyatakan eksplisit agar halaman benar-benar diputar melintang.
   const doc = new jsPDF({
