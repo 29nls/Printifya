@@ -72,12 +72,14 @@ File ini dirancang untuk dijalankan oleh **Autonomous AI Agent Loop** dengan kri
 
 ## Fase 4: Cloud Sync, Auth & Backend Integration (Opsional / Client-Server)
 
-- [x] ITEM-010: Backend / Cloud — Sinkronisasi Template & Riwayat Cloud (Supabase / REST)
+- [ ] ITEM-010: Backend / Cloud — Sinkronisasi Template & Riwayat Cloud (Supabase / REST)
   - **Deskripsi PRD**: Opsi bagi pengguna untuk login dan menyimpan arsip dokumen serta riwayat cetak ke backend PostgreSQL/S3.
   - **Boundary**: Mode offline lokal tetap menjadi default utama; sinkronisasi awan adalah fitur opt-in yang tidak memutus alur tanpa internet.
-  - **Verifikasi**: npx vitest run src/modules/cloud-sync/cloudStorageAdapter.test.ts
+  - **Status**: implementasi lama (`src/modules/cloud-sync/`) DIHAPUS — tidak pernah terhubung ke UI, penyimpanan "offline-first"-nya hanya `Map` di memori sehingga hilang saat reload, dan tidak ada autentikasi. Item kembali terbuka; verifikasi di bawah menuntut adapter yang benar-benar dipakai modul.
+  - **Verifikasi**: `npx vitest run src/modules/cloud-sync/cloudStorageAdapter.test.ts` (file harus ada kembali bersama modul yang terhubung ke UI).
 
-- [x] ITEM-011: Multi-User & Audit Logging
+- [ ] ITEM-011: Multi-User & Audit Logging
   - **Deskripsi PRD**: Pencatatan kuota cetak dan log aktivitas cetak per pengguna (khusus skenario kantor/sekolah).
   - **Boundary**: Data sensitif tidak boleh tercatat secara plain-text dalam audit log.
-  - **Verifikasi**: npx vitest run src/modules/audit-log/multiUserAudit.test.ts
+  - **Status**: implementasi lama (`src/modules/audit-log/`) DIHAPUS — tidak terhubung ke UI, dan "checksum terenkripsi" hanya FNV-1a 32-bit, bukan kriptografi. Item kembali terbuka; verifikasi menuntut log yang dipanggil jalur cetak nyata.
+  - **Verifikasi**: `npx vitest run src/modules/audit-log/multiUserAudit.test.ts` (file harus ada kembali bersama modul yang terhubung ke alur cetak).

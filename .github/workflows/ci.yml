@@ -62,6 +62,12 @@ jobs:
       - name: Build web assets
         run: npm run build
 
+      # `smoke.mjs` memeriksa bahwa jsPDF/pdf-lib tidak ikut di-preload di
+      # entry. Tanpa langkah ini aturan chunk hanya berlaku selama ada yang
+      # ingat menjalankannya secara manual.
+      - name: Smoke (chunk PDF tidak bocor ke entry)
+        run: node smoke.mjs
+
   android-canary:
     name: Bangun APK rilis (tanpa terbit)
     # Canary: menjalankan alur rilis yang sesungguhnya — pemasangan SDK, cap sync,
