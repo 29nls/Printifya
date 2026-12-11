@@ -3,6 +3,11 @@ import { printHtmlSheet } from "../../print-center/printer-lokal/printHtml";
 import { recordPrint } from "../../print-history/printHistoryStorage";
 import { downloadUrl } from "../../shared/downloadUrl";
 import { loadString, saveString } from "../../shared/prefsStorage";
+import {
+  loadDoc,
+  MAX_DOC_CHARS,
+  saveDoc,
+} from "./docStorage";
 import { buildDocHtml } from "./docHtml";
 import { buildDocxBlob } from "./docxExport";
 import { buildTableHtml } from "./tableOps";
@@ -84,8 +89,63 @@ export default function WordEditorPage() {
   const [imageCaption, setImageCaption] = useState("");
   const [imageMaxWidth, setImageMaxWidth] = useState(80);
 
+  // Dibaca sekali saat mount (sinkron). `locked` berarti data ditulis versi
+  // aplikasi lebih baru: jangan hidrasi (agar tidak tampak seperti dokumen
+  // baru) dan jangan menulis.
+  const [docLoad] = useState(loadDoc);
+  const [hydrated, setHydrated] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const locked = docLoad.locked;
+
   // Persist ukuran kertas terpilih.
   useEffect(() => savePaperId(paper.id), [paper]);
+
+  // Pulihkan dokumen terakhir. HTML dipasang langsung ke contentEditable
+  // karena React tidak mengelola isinya.
+  useEffect(() => {
+    const doc = docLoad.doc;
+    if (doc) {
+      setTitle(doc.title);
+      if (editorRef.current) editorRef.current.innerHTML = doc.html;
+    }
+    updateStats();
+    setHydrated(true);
+    if (docLoad.locked) {
+      setError(
+        "Data tersimpan dibuat oleh versi aplikasi yang lebih baru. Perbarui aplikasi sebelum mengubah dokumen agar data tidak tertimpa."
+      );
+    } else if (docLoad.unreadable) {
+      setError(
+        "Dokumen tersimpan tidak dapat dibaca sehingga tidak dimuat. Dokumen baru tetap bisa dibuat dan disimpan."
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Autosave (debounce) setelah hidrasi. `stats` berubah setiap `updateStats`
+  // dipanggil — termasuk setelah sisip tabel/gambar — jadi isi contentEditable
+  // ikut tersimpan tanpa memasang listener tambahan.
+  useEffect(() => {
+    if (!hydrated || locked) return;
+    const t = setTimeout(() => {
+      const html = editorRef.current?.innerHTML ?? "";
+      if (html.length > MAX_DOC_CHARS) {
+        setSaveError(
+          "Dokumen terlalu besar untuk disimpan otomatis. Unduh .DOCX untuk menyimpannya."
+        );
+        return;
+      }
+      const result = saveDoc({ title, html });
+      setSaveError(
+        result.ok
+          ? ""
+          : result.reason === "quota"
+            ? "Dokumen tidak tersimpan otomatis: penyimpanan perangkat penuh. Hapus riwayat cetak untuk mengosongkan ruang."
+            : "Dokumen tidak tersimpan otomatis: penyimpanan perangkat tidak tersedia atau diblokir."
+      );
+    }, 500);
+    return () => clearTimeout(t);
+  }, [title, stats, hydrated, locked]);
 
   const updateStats = () => {
     const text = editorRef.current?.innerText ?? "";
@@ -190,8 +250,8 @@ export default function WordEditorPage() {
       if (!ok) {
         setError("Tidak bisa membuat iframe cetak di browser ini.");
       }
-      // HTML disertakan supaya entri ini bisa dicetak ulang persis: dokumen
-      // Word sendiri tidak dipersist, jadi ini satu-satunya salinan isinya.
+      // HTML disertakan supaya entri ini bisa dicetak ulang persis, termasuk
+      // saat dokumen sudah diubah setelahnya.
       recordPrint({
         name: title || "Dokumen",
         paperSize: paper.name,
@@ -501,6 +561,7 @@ export default function WordEditorPage() {
           onInput={updateStats}
         />
         {error && <p className="error">{error}</p>}
+        {saveError && <p className="error">{saveError}</p>}
         <p className="hint word-stats">
           {stats.words} kata · {stats.chars} karakter — siap cetak {paper.name}.
           Konten berupa HTML; format yang tidak didukung tetap dipertahankan

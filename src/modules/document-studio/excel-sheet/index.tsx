@@ -3,6 +3,7 @@ import { printHtmlSheet } from "../../print-center/printer-lokal/printHtml";
 import { PAPER_A4 } from "../../photo-studio/shared/paperSize";
 import { recordPrint } from "../../print-history/printHistoryStorage";
 import { downloadUrl } from "../../shared/downloadUrl";
+import { loadSheet, saveSheet } from "./sheetStorage";
 import {
   buildCsv,
   buildSheetHtml,
@@ -40,12 +41,19 @@ const NUMBER_FORMATS = [
 ];
 
 export default function ExcelSheetPage() {
-  const [grids, setGrids] = useState<SheetGrid[]>(() => [
-    emptyGrid(),
-    emptyGrid(),
-  ]);
+  // Dibaca sekali saat mount (sinkron). `locked` = data milik versi aplikasi
+  // lebih baru: jangan hidrasi, jangan timpa.
+  const [sheetLoad] = useState(loadSheet);
+  const locked = sheetLoad.locked;
+  const [grids, setGrids] = useState<SheetGrid[]>(() =>
+    sheetLoad.sheet
+      ? sheetLoad.sheet.grids
+      : [emptyGrid(), emptyGrid()]
+  );
   const [activeSheet, setActiveSheet] = useState(0);
-  const [formats, setFormats] = useState<Record<string, string>>({});
+  const [formats, setFormats] = useState<Record<string, string>>(
+    () => sheetLoad.sheet?.formats ?? {}
+  );
   const [sel, setSel] = useState<Record<number, { r: number; c: number }>>({
     0: { r: 0, c: 0 },
     1: { r: 0, c: 0 },
@@ -56,7 +64,12 @@ export default function ExcelSheetPage() {
   });
   const [editing, setEditing] = useState<{ r: number; c: number } | null>(null);
   const [fx, setFx] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    sheetLoad.unreadable
+      ? "Lembar tersimpan tidak dapat dibaca sehingga tidak dimuat. Lembar baru tetap bisa dipakai dan disimpan."
+      : ""
+  );
+  const [saveError, setSaveError] = useState("");
   const [printing, setPrinting] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -85,6 +98,23 @@ export default function ExcelSheetPage() {
     window.addEventListener("mouseup", up);
     return () => window.removeEventListener("mouseup", up);
   }, []);
+
+  // Autosave (debounce) grid + format. Dilewati saat data milik versi lebih
+  // baru, supaya build lama tidak menimpa data build baru dengan lembar kosong.
+  useEffect(() => {
+    if (locked) return;
+    const t = setTimeout(() => {
+      const result = saveSheet({ grids, formats });
+      setSaveError(
+        result.ok
+          ? ""
+          : result.reason === "quota"
+            ? "Lembar tidak tersimpan otomatis: penyimpanan perangkat penuh. Hapus riwayat cetak atau kosongkan lembar untuk mengosongkan ruang."
+            : "Lembar tidak tersimpan otomatis: penyimpanan perangkat tidak tersedia atau diblokir."
+      );
+    }, 500);
+    return () => clearTimeout(t);
+  }, [grids, formats, locked]);
 
   // Nilai tampilan semua sel tiap lembar (formula dievaluasi sekali per perubahan).
   const display = useMemo(() => {
@@ -284,8 +314,8 @@ export default function ExcelSheetPage() {
       const ok = printHtmlSheet(html);
       if (!ok) setError("Tidak bisa membuat iframe cetak di browser ini.");
       // Spreadsheet selalu dicetak A4 landscape (lihat @page di buildSheetHtml).
-      // HTML disertakan agar bisa dicetak ulang; lembar itu sendiri tidak
-      // dipersist modul ini.
+      // HTML disertakan agar bisa dicetak ulang persis, termasuk saat lembar
+      // sudah diubah setelahnya.
       recordPrint({
         name: SHEET_NAMES[activeSheet],
         paperSize: PAPER_A4.name,
@@ -496,6 +526,13 @@ export default function ExcelSheetPage() {
         </div>
 
         {error && <p className="error">{error}</p>}
+        {locked && (
+          <p className="error">
+            Data tersimpan dibuat oleh versi aplikasi yang lebih baru. Perbarui
+            aplikasi sebelum mengubah lembar agar data tidak tertimpa.
+          </p>
+        )}
+        {saveError && <p className="error">{saveError}</p>}
         <p className="hint">
           💡 Klik sel untuk memilih, <strong>seret</strong> (drag) untuk memilih
           rentang, atau <strong>Shift+klik</strong> untuk memperluas dari sel
