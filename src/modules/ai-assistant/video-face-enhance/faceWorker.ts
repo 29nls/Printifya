@@ -29,7 +29,7 @@ ctx.onmessage = (e) => {
     return;
   }
 
-  const { id, pixels, w, h, params, temporal } = msg;
+  const { id, pixels, w, h, params, temporal, face } = msg;
   try {
     const data = new Uint8ClampedArray(pixels);
     const { out, faceDetected } = processFramePixels(
@@ -38,7 +38,8 @@ ctx.onmessage = (e) => {
       h,
       params,
       temporal,
-      prev
+      prev,
+      face
     );
     // Simpan salinan sebagai prev untuk frame berikutnya — `out.buffer`
     // di-transfer keluar (ter-detach dari worker).

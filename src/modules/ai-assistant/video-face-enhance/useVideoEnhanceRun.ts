@@ -32,6 +32,7 @@ import type {
   FaceWorkerRequestNoId,
   FaceWorkerResponse,
 } from "./faceWorkerApi";
+import { detectFaceForVideoAsync } from "../../shared/faceDetector";
 import { makeAudioContext } from "./useWaveformAudio";
 
 export interface VideoMeta {
@@ -308,6 +309,10 @@ export function useVideoEnhanceRun(
       if (aborted()) return null;
       ctx.drawImage(video, 0, 0, w, h);
       const img = ctx.getImageData(0, 0, w, h);
+      // Deteksi wajah per-frame via MediaPipe di main thread — kotak dikirim
+      // ke worker, deteksi heuristik per-frame dilewati. Fallback heuristik
+      // tetap berjalan bila MediaPipe tidak aktif.
+      const face = await detectFaceForVideoAsync(video, Math.floor(t * 1000), w, h);
       if (useWorker) {
         // Piksel dikirim via transfer (tanpa salin); hasil di-transfer balik.
         const res = await faceWorkerClient.post(
@@ -318,6 +323,7 @@ export function useVideoEnhanceRun(
             h,
             params,
             temporal: params.temporal,
+            face,
           },
           [img.data.buffer]
         );
@@ -340,7 +346,8 @@ export function useVideoEnhanceRun(
         h,
         params,
         params.temporal,
-        prev
+        prev,
+        face
       );
       prev = out;
       if (faceDetected) faceCount++;

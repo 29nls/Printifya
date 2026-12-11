@@ -333,9 +333,13 @@ export function processFramePixels(
   h: number,
   params: FaceEnhanceParams,
   temporal: number,
-  prev: Uint8ClampedArray | null
+  prev: Uint8ClampedArray | null,
+  /** Kotak wajah hasil MediaPipe (ternormalisasi 0..1) — bila disediakan
+   *  pemanggil (main thread), deteksi heuristik per-frame dilewati. `undefined`
+   *  → jalankan heuristik kulit lama (kompatibilitas test & fallback). */
+  precomputedFace?: FaceRegion | null
 ): { out: Uint8ClampedArray; faceDetected: boolean } {
-  const face = detectFaceFromPixels(data, w, h);
+  const face = precomputedFace !== undefined ? precomputedFace : detectFaceFromPixels(data, w, h);
   const box = computeFaceBox(face, w, h);
   const stretch = computeStretch(
     data,

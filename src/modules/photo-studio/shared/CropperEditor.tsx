@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Cropper from "cropperjs";
 import "cropperjs/dist/cropper.css";
 import type { PasFotoSize } from "./pasFotoSize";
-import { detectFace } from "./faceDetect";
+import { detectFaceAsync } from "../../shared/faceDetector";
 
 interface CropperEditorProps {
   size: PasFotoSize;
@@ -63,12 +63,12 @@ export default function CropperEditor({
    * Deteksi wajah lalu arahkan kotak crop ke wajah dengan framing pas foto
    * (wajah ±60% tinggi foto, mata di ±40% dari atas).
    */
-  const runFaceDetection = () => {
+  const runFaceDetection = async () => {
     const cropper = cropperRef.current;
     const img = imgRef.current;
     if (!cropper || !img) return;
 
-    const face = detectFace(img);
+    const face = await detectFaceAsync(img);
     if (!face) {
       setFaceStatus("none");
       return;

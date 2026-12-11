@@ -36,8 +36,11 @@ export default defineConfig({
             if (id.includes("qrcode")) {
               return "vendor-qrcode";
             }
+            if (id.includes("@mediapipe")) {
+              return "vendor-mediapipe";
+            }
           }
-        },
+          },
       },
     },
   },

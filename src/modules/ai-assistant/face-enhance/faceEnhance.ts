@@ -85,7 +85,9 @@ export function enhanceFace(
   source: ImageSource,
   params: FaceEnhanceParams,
   maxSize = 0,
-  upscale = 1
+  upscale = 1,
+  /** Kotak wajah hasil MediaPipe (0..1). `undefined` → deteksi heuristik lama. */
+  face?: FaceRegion | null
 ): HTMLCanvasElement {
   const [srcW, srcH] = sourceSize(source);
   const scale = maxSize > 0 ? Math.min(1, maxSize / Math.max(srcW, srcH)) : 1;
@@ -99,8 +101,8 @@ export function enhanceFace(
   ctx.drawImage(source, 0, 0, w, h);
   const img = ctx.getImageData(0, 0, w, h);
 
-  const face = detectFace(source);
-  const out = applyFaceEnhance(img.data, w, h, face, params);
+  const resolvedFace = face !== undefined ? face : detectFace(source);
+  const out = applyFaceEnhance(img.data, w, h, resolvedFace, params);
 
   // Salinan eksplisit agar buffer ber-backing ArrayBuffer (bukan
   // ArrayBufferLike) — kontrak ImageData di lib DOM modern.
@@ -118,7 +120,7 @@ export function enhanceFace(
 
 /** Saran parameter dari analisis kotak wajah: bentangan kontras dari
  *  histogram + deteksi foto hitam-putih (saturasi rendah → restoreColor). */
-export function autoFaceParams(source: ImageSource): FaceEnhanceParams {
+export function autoFaceParams(source: ImageSource, face?: FaceRegion | null): FaceEnhanceParams {
   const [srcW, srcH] = sourceSize(source);
   const scale = Math.min(1, 360 / Math.max(srcW, srcH));
   const w = Math.max(1, Math.round(srcW * scale));
@@ -131,8 +133,8 @@ export function autoFaceParams(source: ImageSource): FaceEnhanceParams {
   ctx.drawImage(source, 0, 0, w, h);
   const img = ctx.getImageData(0, 0, w, h);
 
-  const face = detectFace(source);
-  const box = computeFaceBox(face, w, h) ?? { x0: 0, y0: 0, x1: w, y1: h };
+  const resolvedFace = face !== undefined ? face : detectFace(source);
+  const box = computeFaceBox(resolvedFace, w, h) ?? { x0: 0, y0: 0, x1: w, y1: h };
   const stretch = computeStretch(img.data, w, box);
 
   // Saturasi rata-rata di kotak wajah → deteksi hitam-putih/foto pudar.

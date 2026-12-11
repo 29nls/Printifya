@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useExclusiveOp } from "../../shared/useExclusiveOp";
 import { useNavigate } from "react-router-dom";
-import { detectFace, type FaceRegion } from "../../photo-studio/shared/faceDetect";
+import { detectFaceAsync, type FaceRegion } from "../../shared/faceDetector";
 import { setPendingPasFoto } from "../../shared/pasFotoBridge";
 import { setPendingLayoutPhoto } from "../../shared/autoLayoutBridge";
 import SyncedPhotoCompare from "../../shared/SyncedPhotoCompare";
@@ -144,13 +144,13 @@ export default function FaceEnhancePage() {
     if (!img) return;
     const t = setTimeout(() => {
       try {
-        setPreview(enhanceFace(img, params, PREVIEW_MAX));
+        setPreview(enhanceFace(img, params, PREVIEW_MAX, 1, face));
       } catch {
         // gambar rusak — biarkan pratinjau lama
       }
     }, 40);
     return () => clearTimeout(t);
-  }, [img, params]);
+  }, [img, params, face]);
 
   useEffect(() => {
     return () => {
@@ -170,7 +170,7 @@ export default function FaceEnhancePage() {
     const url = URL.createObjectURL(file);
 
     const image = new Image();
-    image.onload = () => {
+    image.onload = async () => {
       if (token !== fileSeqRef.current) {
         // file lain sudah dipilih — buang URL ini
         URL.revokeObjectURL(url);
@@ -178,7 +178,7 @@ export default function FaceEnhancePage() {
       }
       setImg(image);
       setDims({ w: image.naturalWidth, h: image.naturalHeight });
-      setFace(detectFace(image));
+      setFace(await detectFaceAsync(image));
       setParams(NEUTRAL_PARAMS);
       setAutoApplied(false);
       setOriginalUrl((prev) => {
@@ -206,7 +206,7 @@ export default function FaceEnhancePage() {
   /** Analisis kotak wajah (histogram + saturasi) lalu set slider yang disarankan. */
   const autoEnhance = () => {
     if (!img) return;
-    setParams(autoFaceParams(img));
+    setParams(autoFaceParams(img, face));
     setAutoApplied(true);
   };
 
@@ -234,7 +234,7 @@ export default function FaceEnhancePage() {
   const processFullRes = async (): Promise<Blob> => {
     if (!img) throw new Error("Tidak ada foto.");
     if (!useWorker) {
-      const canvas = enhanceFace(img, params, 0, upscale);
+      const canvas = enhanceFace(img, params, 0, upscale, face);
       return new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
           (b) =>
@@ -257,8 +257,9 @@ export default function FaceEnhancePage() {
         pixels: buffer,
         w: canvas.width,
         h: canvas.height,
-        // Kotak wajah dihitung saat upload (`detectFace(image)`) — panggilan
-        // yang sama dengan jalur lama, jadi hasil deteksi identik.
+        // Kotak wajah dihitung saat upload (`detectFaceAsync(image)` via
+        // MediaPipe) — panggilan yang sama dengan jalur lama, jadi hasil
+        // deteksi identik.
         face,
         params,
         upscale,

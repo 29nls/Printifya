@@ -14,7 +14,7 @@
  *    `Cropper.crop()` yang mengembalikan None.
  */
 
-import { detectFace } from "../../photo-studio/shared/faceDetect";
+import { detectFaceAsync } from "../../shared/faceDetector";
 
 export interface AutoCropResult {
   /** Data URL PNG hasil crop (persis outW × outH px). */
@@ -193,7 +193,7 @@ export async function autoCropFace(
   const imgH = img.naturalHeight;
   if (!imgW || !imgH) return null;
 
-  const face = detectFace(img);
+  const face = await detectFaceAsync(img);
   if (!face) return null;
 
   const box = computeCropBox(

@@ -34,3 +34,16 @@ const unlinked = [
 ].filter(Boolean).length;
 console.log(`PWA: file hilang: ${missing.join(", ") || "tidak ada"}, tag hilang: ${unlinked}`);
 if (missing.length || unlinked) process.exitCode = 1;
+
+// Aset MediaPipe (offline): WASM + model BlazeFace harus tersalin ke dist
+// agar deteksi wajah ML jalan tanpa CDN. vendor-mediapipe chunk harus lazy
+// (tidak di-preload di entry).
+const mpFiles = [
+  "mediapipe/wasm/vision_wasm_internal.js",
+  "mediapipe/wasm/vision_wasm_internal.wasm",
+  "mediapipe/blaze_face_short_range.tflite",
+];
+const mpMissing = mpFiles.filter((f) => !existsSync(join("dist", f)));
+const mpLeak = readdirSync("dist/assets").filter((f) => f.includes("vendor-mediapipe") && (eager.has(f) || preload.has(f)));
+console.log(`MediaPipe: file hilang: ${mpMissing.join(", ") || "tidak ada"}, bocor entry: ${mpLeak.join(", ") || "tidak ada"}`);
+if (mpMissing.length || mpLeak.length) process.exitCode = 1;

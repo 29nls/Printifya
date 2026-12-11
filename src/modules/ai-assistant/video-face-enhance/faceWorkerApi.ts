@@ -8,6 +8,7 @@
  * koherensi temporal tidak bocor antar video/run).
  */
 import type { FaceEnhanceParams } from "../../shared/facePipeline";
+import type { FaceRegion } from "../../photo-studio/shared/faceDetect";
 
 /** Permintaan proses satu frame. `pixels` = RGBA w×h (ArrayBuffer, dikirim
  *  via transfer — buffer sisi pengirim ter-detach). `temporal` = kekuatan
@@ -21,6 +22,9 @@ export type FaceWorkerRequest =
       h: number;
       params: FaceEnhanceParams;
       temporal: number;
+      /** Kotak wajah hasil MediaPipe (0..1) — dilewatkan ke `processFramePixels`
+       *  agar deteksi heuristik per-frame dilewati. `undefined` → heuristik. */
+      face?: FaceRegion | null;
     }
   | { type: "reset"; id: number };
 
