@@ -53,6 +53,11 @@ interface PasFotoWorkflowProps {
    * tombol "Setel Ulang Preferensi" di pemilih preset (mis. negara visa).
    */
   sizeStorageKey?: string;
+  /**
+   * Mode alur tunggal (mis. Cetak Cepat): sembunyikan pintu keluar ke modul
+   * lain dan fitur beberapa orang agar pengguna fokus upload → cetak.
+   */
+  simplified?: boolean;
 }
 
 const clampInt = (raw: string, min: number, max: number) => {
@@ -83,6 +88,7 @@ export default function PasFotoWorkflow({
   showHeader = true,
   initialImage,
   sizeStorageKey,
+  simplified = false,
 }: PasFotoWorkflowProps) {
   const DEFAULT_MARGIN_CM = 0.5;
 
@@ -507,10 +513,11 @@ export default function PasFotoWorkflow({
               {activeSize.widthPx} × {activeSize.heightPx} px @{" "}
               {activeSize.dpi ?? 300} DPI
             </strong>{" "}
-            — ukuran cetak {activeSize.label}, siap cetak di printer biasa.{" "}
-            {people.length > 0
-              ? "Upload foto orang berikutnya untuk ditambahkan ke lembar."
-              : "Setelah crop, foto bisa ditambahkan ke lembar bersama orang lain (mode beberapa orang)."}
+            — ukuran cetak {activeSize.label}, siap cetak di printer biasa.
+            {!simplified &&
+              (people.length > 0
+                ? " Upload foto orang berikutnya untuk ditambahkan ke lembar."
+                : " Setelah crop, foto bisa ditambahkan ke lembar bersama orang lain (mode beberapa orang).")}
           </p>
         </section>
       )}
@@ -580,7 +587,7 @@ export default function PasFotoWorkflow({
                 <button type="button" className="btn btn-primary" onClick={download}>
                   ⬇️ Unduh PNG
                 </button>
-                {activeSize.id !== "3x4" && (
+                {!simplified && activeSize.id !== "3x4" && (
                   <button
                     type="button"
                     className="btn"
@@ -590,21 +597,29 @@ export default function PasFotoWorkflow({
                     🪪 Jadikan Pas Foto 3x4
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn"
-                  title={
-                    people.length > 1
-                      ? `Kirim ${people.length} orang sekaligus ke Auto Layout`
-                      : "Kirim foto ini ke Auto Layout"
-                  }
-                  onClick={forwardToLayout}
-                >
-                  🧩 Susun ke Lembar A4
-                </button>
-                <button type="button" className="btn btn-primary" onClick={() => setStep("upload")}>
-                  ➕ Crop Orang Lain
-                </button>
+                {!simplified && (
+                  <button
+                    type="button"
+                    className="btn"
+                    title={
+                      people.length > 1
+                        ? `Kirim ${people.length} orang sekaligus ke Auto Layout`
+                        : "Kirim foto ini ke Auto Layout"
+                    }
+                    onClick={forwardToLayout}
+                  >
+                    🧩 Susun ke Lembar A4
+                  </button>
+                )}
+                {!simplified && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setStep("upload")}
+                  >
+                    ➕ Crop Orang Lain
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn"

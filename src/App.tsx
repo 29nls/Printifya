@@ -1,10 +1,14 @@
-import { Suspense, useState, useCallback, useEffect } from "react";
+import { Suspense, lazy, useState, useCallback, useEffect } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { LEAF_MODULES, MODULES } from "./modules/registry";
 import ModuleErrorBoundary from "./components/ModuleErrorBoundary";
 import Home from "./pages/Home";
 import { useAutoUpdate } from "./components/useAutoUpdate";
 import UpdateDialog from "./components/UpdateDialog";
+
+// Halaman Cetak Cepat memuat mesin pas foto (cropperjs) — jangan tarik ke
+// entry; biarkan dimuat saat rute /mulai dibuka seperti modul lain.
+const FirstPrint = lazy(() => import("./pages/FirstPrint"));
 
 function PageLoader() {
   return (
@@ -95,6 +99,16 @@ export default function App() {
               Beranda
             </NavLink>
 
+            <NavLink
+              to="/mulai"
+              className={({ isActive }) =>
+                isActive ? "nav-link active" : "nav-link"
+              }
+            >
+              <span>⚡</span>
+              <span>Cetak Cepat</span>
+            </NavLink>
+
             {filteredModules.map((m) => (
               <div className="nav-group" key={m.id}>
                 <div className="nav-group-title">
@@ -143,6 +157,14 @@ export default function App() {
               element={
                 <ModuleErrorBoundary key="home">
                   <Home />
+                </ModuleErrorBoundary>
+              }
+            />
+            <Route
+              path="/mulai"
+              element={
+                <ModuleErrorBoundary key="first-print">
+                  <FirstPrint />
                 </ModuleErrorBoundary>
               }
             />

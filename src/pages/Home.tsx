@@ -82,6 +82,21 @@ export default function Home() {
 
   return (
     <div className="home">
+      {/* First-print entry: satu alur, tanpa memilih modul */}
+      <section className="home-section">
+        <Link to="/mulai" className="home-hero">
+          <span className="home-hero-icon">⚡</span>
+          <span className="home-hero-body">
+            <strong className="home-hero-title">Cetak Cepat</strong>
+            <span className="home-hero-desc">
+              Unggah foto pas foto, sesuaikan otomatis, lalu cetak — tiga
+              langkah tanpa memilih modul.
+            </span>
+          </span>
+          <span className="home-hero-cta">Mulai →</span>
+        </Link>
+      </section>
+
       {/* Quick Actions */}
       <section className="home-section">
         <h2 className="home-section-title">Mulai Cepat</h2>
