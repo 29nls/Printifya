@@ -300,9 +300,18 @@ export default function NetworkPrinterPage() {
           });
           if (res.ok) {
             const buf = await res.arrayBuffer();
-            const parsed = parseIppResponse(buf);
-            success = parsed.statusCode === 0x0000;
-            note = `Dikirim via IPP (Status: ${parsed.statusMessage}).`;
+            try {
+              const parsed = parseIppResponse(buf);
+              success = parsed.statusCode === 0x0000;
+              note = `Dikirim via IPP (Status: ${parsed.statusMessage}).`;
+            } catch {
+              // Printer sudah menerima job (HTTP OK), tetapi respons IPP-nya
+              // tidak terbaca. Jangan lempar ke fallback no-cors: paket yang
+              // sama akan terkirim ulang dan job tercetak ganda.
+              unverified = true;
+              note =
+                "Job terkirim (HTTP OK) tetapi respons IPP tidak terbaca — status cetak tidak dapat dipastikan.";
+            }
           } else {
             note = `Gagal mengirim ke IPP (HTTP ${res.status}).`;
           }

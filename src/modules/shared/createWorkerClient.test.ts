@@ -18,6 +18,7 @@ class FakeWorker {
   };
   posted: PostedMsg[] = [];
   terminated = false;
+  throwOnPost = false;
 
   constructor() {
     FakeWorker.instances.push(this);
@@ -34,6 +35,9 @@ class FakeWorker {
   }
 
   postMessage(msg: unknown, transfer?: Transferable[]): void {
+    if (this.throwOnPost) {
+      throw new Error("DataCloneError: could not be cloned");
+    }
     this.posted.push({ msg: msg as Record<string, unknown>, transfer });
   }
 
@@ -235,6 +239,26 @@ describe("createWorkerClient — plumbing async worker", () => {
     expect(second.posted[0].msg.id).toBe(2);
     second.dispatchMessage(res(2, { n: 22 }));
     await expect(p).resolves.toEqual({ id: 2, n: 22 });
+  });
+
+  it("postMessage melempar sinkron → reject & listener dibersihkan (worker tetap bisa dipakai)", async () => {
+    const client = makeClient();
+    const w0Promise = client.post({ n: 1 });
+    const w = FakeWorker.instances[0];
+    w.dispatchMessage(res(1, { n: 1 }));
+    await expect(w0Promise).resolves.toEqual({ id: 1, n: 1 });
+
+    w.throwOnPost = true;
+    await expect(client.post({ n: 2 })).rejects.toThrow("DataCloneError");
+    // Listener permintaan yang gagal tidak bocor di worker yang hidup.
+    expect(w.listenerCount("message")).toBe(0);
+    expect(w.listenerCount("error")).toBe(0);
+
+    // Worker yang sama tetap melayani permintaan berikutnya dengan normal.
+    w.throwOnPost = false;
+    const p = client.post({ n: 3 });
+    w.dispatchMessage(res(3, { n: 3 }));
+    await expect(p).resolves.toEqual({ id: 3, n: 3 });
   });
 
   it("transfer zero-copy diteruskan apa adanya ke postMessage", () => {

@@ -117,6 +117,17 @@ export function recordWithAudio(opts: RecordWithAudioOptions): AudioRecorder {
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond });
   } catch {
     // Muxing audio+video tak didukung untuk mimeType ini — ulangi video saja.
+    // BufferSource yang sudah terlanjur start harus dihentikan juga:
+    // track tujuannya tidak masuk stream hasil, jadi tanpa ini audio
+    // (terutama loop) terus berbunyi ke ruang hampa sampai halaman mati.
+    try {
+      srcNode?.stop();
+    } catch {
+      // abaikan
+    }
+    srcNode = null;
+    audioTracks.forEach((t) => t.stop());
+    audioTracks = [];
     stream = canvasStream;
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond });
   }

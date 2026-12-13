@@ -53,10 +53,21 @@ export function fitImageDimensions(
 /**
  * Bangun markup HTML untuk menyisipkan gambar dengan perataan tertentu.
  */
+function escapeAttr(s: string): string {
+  return s.replace(/[<>&"]/g, (c) =>
+    c === "<"
+      ? "&lt;"
+      : c === ">"
+        ? "&gt;"
+        : c === "&"
+          ? "&amp;"
+          : "&quot;"
+  );
+}
+
 export function buildImageHtml(options: InsertImageOptions): string {
   const safeSrc = options.src.trim();
-  const safeAlt = (options.alt || "Gambar Dokumen")
-    .replace(/[<>&"]/g, (c) => (c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;"));
+  const safeAlt = escapeAttr(options.alt || "Gambar Dokumen");
   const align = options.alignment || "center";
   const maxWidth = Math.max(10, Math.min(100, options.maxWidthPercent ?? 80));
 
@@ -67,7 +78,7 @@ export function buildImageHtml(options: InsertImageOptions): string {
   const imgStyle = `max-width: ${maxWidth}%; height: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,0.1);`;
 
   const captionHtml = options.caption
-    ? `<div style="font-size: 9.5pt; color: #666; font-style: italic; margin-top: 4pt;">${options.caption.replace(/[<>&"]/g, "")}</div>`
+    ? `<div style="font-size: 9.5pt; color: #666; font-style: italic; margin-top: 4pt;">${escapeAttr(options.caption)}</div>`
     : "";
 
   return `<div class="doc-image-container" style="${containerStyle}"><img src="${safeSrc}" alt="${safeAlt}" style="${imgStyle}" />${captionHtml}</div><p><br></p>`;

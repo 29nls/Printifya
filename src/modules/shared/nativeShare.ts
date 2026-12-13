@@ -6,6 +6,7 @@
 
 import { Share } from "@capacitor/share";
 import { Capacitor } from "@capacitor/core";
+import { Directory, Filesystem } from "@capacitor/filesystem";
 import { downloadUrl } from "./downloadUrl";
 
 export interface ShareOptions {
@@ -17,9 +18,15 @@ export interface ShareOptions {
   url?: string;
 }
 
+/** Folder berkas hasil bagikan di Directory.Cache (file yang sama ditimpa
+ *  tiap berbagi; cache boleh dibersihkan sistem kapan saja). */
+const SHARE_DIR = "share-cache";
+
 /**
- * Convert Blob to base64 data URL for Capacitor share.
- * Required because Capacitor Share plugin needs file path or base64.
+ * Convert Blob to base64 data URL. Plugin Capacitor Share di Android hanya
+ * menerima `file://` URL pada opsi `files` (menolak data URL dengan
+ * "only file urls are supported"), jadi blob ditulis dulu ke cache oleh
+ * `shareFileNative` lalu URI filenya yang diberikan ke plugin.
  */
 async function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -62,16 +69,39 @@ export async function shareFile(
 ): Promise<boolean> {
   const { title = "Printifya", text = "", url } = options;
 
-  // Try native Capacitor share on Android/iOS
+  // Try native Capacitor share on Android/iOS. Plugin hanya menerima
+  // file:// URL — data URL base64 selalu ditolak Android ("only file
+  // urls are supported") sehingga jalur ini tidak pernah berhasil —
+  // jadi blob ditulis ke Directory.Cache (pola autoUpdate) dan URI-nya
+  // yang dibagikan.
   if (Capacitor.isNativePlatform()) {
     try {
-      const base64 = await blobToBase64(blob);
+      const data = (await blobToBase64(blob)).split(",")[1];
+      if (!data) throw new Error("Gagal mengonversi berkas untuk dibagikan.");
+      const safeName = filename.replace(/[\\/]/g, "_");
+      const path = `${SHARE_DIR}/${safeName}`;
+      await Filesystem.mkdir({
+        path: SHARE_DIR,
+        directory: Directory.Cache,
+        recursive: true,
+      }).catch(() => {
+        // Folder mungkin sudah ada
+      });
+      await Filesystem.writeFile({
+        path,
+        data,
+        directory: Directory.Cache,
+      });
+      const { uri } = await Filesystem.getUri({
+        path,
+        directory: Directory.Cache,
+      });
 
       await Share.share({
         title,
         text,
         url,
-        files: [base64],
+        files: [uri],
       });
       return true;
     } catch (error) {

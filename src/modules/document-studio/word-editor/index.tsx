@@ -182,9 +182,15 @@ export default function WordEditorPage() {
     }
 
     const reader = new FileReader();
+    reader.onerror = () => {
+      setError("Gambar gagal dibaca. Coba berkas gambar lain.");
+    };
     reader.onload = () => {
       const src = reader.result as string;
       const img = new Image();
+      img.onerror = () => {
+        setError("Gambar tidak dapat dimuat (berkas rusak atau format tidak didukung).");
+      };
       img.onload = () => {
         const { width, height } = fitImageDimensions(img.naturalWidth, img.naturalHeight);
         const canvas = document.createElement("canvas");

@@ -102,19 +102,23 @@ export function useAutoUpdate(options: UseAutoUpdateOptions): UseAutoUpdateRetur
   useEffect(() => {
     if (!autoCheck) return;
 
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
     const init = async () => {
       const shouldCheck = await shouldCheckForUpdate(checkIntervalMs);
-      if (shouldCheck) {
-        timer = setTimeout(() => {
-          doCheck();
-        }, 5000);
-      }
+      // Cleanup bisa sudah jalan selagi shouldCheckForUpdate() menunggu
+      // Preferences (bridge native): jangan pasang timer dari efek yang
+      // sudah mati — timer itu tak bisa lagi dibersihkan siapa pun.
+      if (cancelled || !shouldCheck) return;
+      timer = setTimeout(() => {
+        doCheck();
+      }, 5000);
     };
 
     init();
 
     return () => {
+      cancelled = true;
       if (timer) clearTimeout(timer);
     };
   }, [autoCheck, checkIntervalMs, doCheck]);

@@ -110,6 +110,33 @@ describe("WebUsbPrinterDriver", () => {
     expect(mockDev.transferOut).toHaveBeenCalledWith(1, data.buffer);
   });
 
+  it("printRaw meneruskan partial write dan hanya mengirim byte dalam view pemanggil", async () => {
+    const received: number[] = [];
+    const mockDev = createMockDevice({
+      transferOut: vi.fn(async (_ep: number, buf: BufferSource) => {
+        const bytes = new Uint8Array(buf as ArrayBuffer);
+        const take = Math.ceil(bytes.length / 2);
+        received.push(...Array.from(bytes.subarray(0, take)));
+        return { bytesWritten: take, status: "ok" as const };
+      }),
+    });
+    const mockNavigator: MinimalUsbNavigator = {
+      requestDevice: vi.fn(async () => mockDev),
+      getDevices: vi.fn(async () => [mockDev]),
+    };
+    const driver = new WebUsbPrinterDriver(mockNavigator);
+    await driver.requestAndConnect();
+    mockDev.opened = true;
+
+    // View dimulai di offset 2 — byte pagar 9 di kedua ujung tidak boleh ikut.
+    const full = new Uint8Array([9, 9, 1, 2, 3, 9]);
+    const res = await driver.printRaw(full.subarray(2, 5));
+
+    expect(res.ok).toBe(true);
+    expect(res.bytesWritten).toBe(3);
+    expect(received).toEqual([1, 2, 3]);
+  });
+
   it("menolak printRaw jika belum terhubung", async () => {
     const driver = new WebUsbPrinterDriver();
     const res = await driver.printRaw(new Uint8Array([1, 2, 3]));

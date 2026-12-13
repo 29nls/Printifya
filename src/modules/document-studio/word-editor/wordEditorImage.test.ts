@@ -50,6 +50,17 @@ describe("imageOps — penyisipan gambar di Word Editor", () => {
     expect(html).toContain("Foto Dokumentasi Kegiatan");
   });
 
+  it("caption dan alt mempertahankan & sebagai entitas yang benar", () => {
+    const html = buildImageHtml({
+      src: "data:image/jpeg;base64,sample",
+      alt: "Foto A & B",
+      caption: "Foto A & B <kedua>",
+    });
+    expect(html).toContain('alt="Foto A &amp; B"');
+    expect(html).toContain("Foto A &amp; B &lt;kedua&gt;");
+    expect(html).not.toContain("&quot;"); // & dulu salah menjadi &quot;
+  });
+
   it("kompatibel dengan buildDocHtml tanpa merusak sanitasi", () => {
     const imageHtml = buildImageHtml({
       src: "data:image/png;base64,sample",

@@ -69,6 +69,10 @@ export default function CropperEditor({
     if (!cropper || !img) return;
 
     const face = await detectFaceAsync(img);
+    // Cropper bisa sudah diganti/dihancurkan (unmount, ganti foto/ukuran)
+    // selagi deteksi berjalan (init MediaPipe butuh waktu) — jangan
+    // terapkan hasil deteksi lama ke instans yang sudah tidak aktif.
+    if (cropperRef.current !== cropper) return;
     if (!face) {
       setFaceStatus("none");
       return;

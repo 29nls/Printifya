@@ -623,12 +623,18 @@ export async function promptInstall(filePath: string): Promise<void> {
     // Fall through
   }
 
-  // Strategy 3: Share the APK
+  // Strategy 3: Share the APK. Plugin Share hanya menerima file:// URL
+  // pada `files` (path relatif selalu di-reject) — resolve URI dulu,
+  // pola yang sama dengan Strategy 1.
   try {
+    const fileUri = await Filesystem.getUri({
+      path: filePath,
+      directory: Directory.Cache,
+    });
     await Share.share({
       title: "Install Printifya",
       text: "Buka file APK untuk install Printifya versi baru",
-      files: [filePath],
+      files: [fileUri.uri],
     });
     return;
   } catch {

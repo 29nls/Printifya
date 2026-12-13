@@ -145,6 +145,9 @@ describe("recordWithAudio — rekam canvas dengan audio opsional", () => {
     });
     // Audio tetap dicoba (BufferSource start), tapi recorder memakai video saja.
     expect(source.start).toHaveBeenCalled();
+    // BufferSource yang sudah start wajib dihentikan saat fallback —
+    // track tujuannya tak masuk stream hasil, loop akan terus berbunyi.
+    expect(source.stop).toHaveBeenCalled();
     expect(rec.stream.getAudioTracks()).toHaveLength(0);
     expect(rec.stream.getVideoTracks()).toHaveLength(1);
     expect(asFake(rec).opts).toMatchObject({ mimeType: "video/mp4" });

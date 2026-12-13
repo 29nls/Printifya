@@ -35,10 +35,12 @@ export function resolveSharedAudioBuffer(
 ): Promise<AudioBuffer | null> {
   if (state.buffer) return Promise.resolve(state.buffer);
   if (!state.promise) {
-    state.promise = decode().then((b) => {
-      state.buffer = b;
-      return b;
-    });
+    state.promise = decode()
+      .then((b) => {
+        state.buffer = b;
+        return b;
+      })
+      .catch(() => null);
   }
   return state.promise;
 }

@@ -65,7 +65,15 @@ export function createWorkerClient<ReqNoId, Res extends { id: number }>(options:
         pending.add(reject);
         w.addEventListener("message", onMessage);
         w.addEventListener("error", onError);
-        w.postMessage({ ...(msg as object), id }, transfer);
+        try {
+          w.postMessage({ ...(msg as object), id }, transfer);
+        } catch (err) {
+          // postMessage melempar sinkron (mis. DataCloneError / transfer
+          // sudah detached): bersihkan listener+pending agar tidak bocor
+          // di worker yang tetap hidup, lalu tolak permintaan ini.
+          cleanup();
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
       });
     },
     terminate(err = new Error("Worker dihentikan.")) {

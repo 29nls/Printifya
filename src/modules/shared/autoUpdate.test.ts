@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   installApk: vi.fn(),
   canInstallPackages: vi.fn(),
   openInstallSettings: vi.fn(),
+  share: vi.fn(),
   plugin: {} as Record<string, unknown>,
 }));
 
@@ -39,7 +40,7 @@ vi.mock("@capacitor/app", () => ({ App: { getInfo: vi.fn() } }));
 vi.mock("@capacitor/browser", () => ({
   Browser: { open: mocks.browserOpen },
 }));
-vi.mock("@capacitor/share", () => ({ Share: { share: vi.fn() } }));
+vi.mock("@capacitor/share", () => ({ Share: { share: mocks.share } }));
 vi.mock("@capacitor/preferences", () => ({
   Preferences: { get: vi.fn(), set: vi.fn(), remove: vi.fn() },
 }));
@@ -53,6 +54,7 @@ import {
   openInstallPermissionSettings,
   openUpdatePage,
   performUpdate,
+  promptInstall,
 } from "./autoUpdate";
 
 /** FileReader palsu (vitest berjalan di Node tanpa DOM). */
@@ -89,6 +91,8 @@ beforeEach(() => {
   mocks.canInstallPackages.mockResolvedValue({ granted: true });
   mocks.openInstallSettings.mockReset();
   mocks.openInstallSettings.mockResolvedValue({ success: true });
+  mocks.share.mockReset();
+  mocks.share.mockResolvedValue({ activityType: "" });
   mocks.getUri.mockResolvedValue({ uri: "file:///cache/updates/apk" });
   mocks.plugin.installApk = mocks.installApk;
   mocks.plugin.canInstallPackages = mocks.canInstallPackages;
@@ -331,6 +335,23 @@ describe('izin pemasangan ("Install aplikasi tidak dikenal")', () => {
     expect(mocks.downloadFile).toHaveBeenCalled();
     expect(mocks.canInstallPackages).toHaveBeenCalledTimes(2); // pra-unduh + pra-install
     expect(mocks.installApk).toHaveBeenCalled();
+  });
+
+  it("promptInstall Strategy 3: ApkInstaller gagal semua → Share menerima file:// URI", async () => {
+    // Kedua strategi ApkInstaller gagal; plugin Share hanya menerima
+    // file:// URL, jadi path relatif pasti di-reject oleh plugin asli.
+    mocks.installApk.mockRejectedValue(new Error("installer gagal"));
+
+    await promptInstall("updates/printifya-9.9.9.apk");
+
+    expect(mocks.installApk).toHaveBeenCalledTimes(2); // Strategy 1 + 2
+    expect(mocks.getUri).toHaveBeenCalledWith({
+      path: "updates/printifya-9.9.9.apk",
+      directory: "CACHE",
+    });
+    expect(mocks.share).toHaveBeenCalledWith(
+      expect.objectContaining({ files: ["file:///cache/updates/apk"] })
+    );
   });
 
   it("openInstallPermissionSettings mengantar ke layar pengaturan izin", async () => {

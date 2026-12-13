@@ -96,22 +96,24 @@ export async function exportLetterPdf(
   ] as const;
 
   doc.setFontSize(11);
-  for (const [label, value] of meta) {
+  // Gambar per baris: ensure() hanya menambah SATU halaman, jadi nilai yang
+  // lebih panjang dari satu halaman akan terpotong di luar halaman.
+  const drawMeta = (label: string, value: string, extraGap: number) => {
     const lines = doc.splitTextToSize(value || " ", CONTENT_W - 30);
-    ensure(lines.length * 5.5 + 2);
-    doc.setFont("times", "bold");
-    doc.text(label, MARGIN_X, y);
-    doc.setFont("times", "normal");
-    doc.text(lines, MARGIN_X + 30, y);
-    y += lines.length * 5.5 + 1;
+    lines.forEach((line: string, i: number) => {
+      ensure(5.5);
+      doc.setFont("times", "bold");
+      if (i === 0) doc.text(label, MARGIN_X, y);
+      doc.setFont("times", "normal");
+      doc.text(line, MARGIN_X + 30, y);
+      y += 5.5;
+    });
+    y += extraGap;
+  };
+  for (const [label, value] of meta) {
+    drawMeta(label, value, 1);
   }
-  const kepadaLines = doc.splitTextToSize(data.kepada || " ", CONTENT_W - 30);
-  ensure(kepadaLines.length * 5.5 + 2);
-  doc.setFont("times", "bold");
-  doc.text("Kepada", MARGIN_X, y);
-  doc.setFont("times", "normal");
-  doc.text(kepadaLines, MARGIN_X + 30, y);
-  y += kepadaLines.length * 5.5 + 4;
+  drawMeta("Kepada", data.kepada, 4);
 
   // ---------- Isi surat ----------
   doc.setFontSize(12);
@@ -120,17 +122,23 @@ export async function exportLetterPdf(
 
   for (const p of paragraf) {
     const lines = doc.splitTextToSize(p, CONTENT_W);
-    ensure(lines.length * 6 + 4);
-    doc.text(lines, MARGIN_X, y);
-    y += lines.length * 6 + 3;
+    for (const line of lines) {
+      ensure(6);
+      doc.text(line, MARGIN_X, y);
+      y += 6;
+    }
+    y += 3;
   }
 
   // ---------- Penutup ----------
   doc.setFontSize(12);
   const penutupLines = doc.splitTextToSize(data.penutup || " ", CONTENT_W);
-  ensure(penutupLines.length * 6 + 4);
-  doc.text(penutupLines, MARGIN_X, y);
-  y += penutupLines.length * 6 + 8;
+  for (const line of penutupLines) {
+    ensure(6);
+    doc.text(line, MARGIN_X, y);
+    y += 6;
+  }
+  y += 8;
 
   // ---------- Tanda tangan ----------
   ensure(58);

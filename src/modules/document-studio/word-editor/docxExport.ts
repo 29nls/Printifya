@@ -18,6 +18,32 @@ function escapeXml(str: string): string {
 }
 
 /**
+ * Urai entitas HTML dari innerHTML editor (`&amp;`, `&lt;`, `&nbsp;`,
+ * numerik) kembali ke karakter asli sebelum di-escape XML — tanpa ini
+ * teks "A & B" diekspor sebagai "A &amp; B" harfiah di dokumen Word.
+ * `&amp;` diurai terakhir agar `&amp;lt;` (teks asli "&lt;") tidak
+ * terurai dua kali.
+ */
+function decodeHtmlEntities(str: string): string {
+  const safe = (n: number) => {
+    try {
+      return String.fromCodePoint(n);
+    } catch {
+      return "�";
+    }
+  };
+  return str
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => safe(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_m, dec: string) => safe(parseInt(dec, 10)))
+    .replace(/&amp;/g, "&");
+}
+
+/**
  * Konversi teks HTML sederhana editor ke potongan OpenXML <w:p> dan <w:tbl>.
  */
 function htmlToWordXml(html: string): string {
@@ -37,7 +63,7 @@ function htmlToWordXml(html: string): string {
       .split("\n");
 
     for (const rawBlock of blocks) {
-      const clean = rawBlock.replace(/<[^>]+>/g, "").trim();
+      const clean = decodeHtmlEntities(rawBlock.replace(/<[^>]+>/g, "")).trim();
       if (!clean) continue;
 
       // Cek heading
@@ -75,7 +101,7 @@ function htmlToWordXml(html: string): string {
       tblXml += "<w:tr>";
       const cellMatches = rHtml.match(/<(td|th)[\s\S]*?<\/(td|th)>/gi) || [];
       for (const cHtml of cellMatches) {
-        const cellText = cHtml.replace(/<[^>]+>/g, "").trim();
+        const cellText = decodeHtmlEntities(cHtml.replace(/<[^>]+>/g, "")).trim();
         const isHeader = /<th/i.test(cHtml);
         tblXml += `<w:tc><w:tcPr><w:tcW w:w="2500" w:type="dxa"/>${isHeader ? '<w:shd w:val="clear" w:color="auto" w:fill="E0E0E0"/>' : ""}</w:tcPr><w:p><w:r>${isHeader ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t>${escapeXml(cellText)}</w:t></w:r></w:p></w:tc>`;
       }

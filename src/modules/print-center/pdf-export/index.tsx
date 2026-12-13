@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { jsPDF } from "jspdf";
 import {
   exportPasFotoPdf,
@@ -76,10 +76,15 @@ async function buildTextPdf(
   const paras = body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const lines = paras.length > 0 ? paras : ["(dokumen kosong)"];
   for (const para of lines) {
+    // Gambar per baris: ensure() hanya menambah SATU halaman, jadi paragraf
+    // yang lebih panjang dari satu halaman akan terpotong di luar halaman.
     const wrapped = doc.splitTextToSize(para, contentW);
-    ensure(wrapped.length * 6 + 4);
-    doc.text(wrapped, margin, y);
-    y += wrapped.length * 6 + 3;
+    for (const line of wrapped) {
+      ensure(6);
+      doc.text(line, margin, y);
+      y += 6;
+    }
+    y += 3;
   }
   return doc;
 }
@@ -120,6 +125,14 @@ export default function PdfExportPage() {
     dpi: 300,
     fileName: preset.fileName,
   };
+
+  // Revoke object URL foto saat diganti/dihapus dan saat modul ditutup,
+  // supaya blob foto tidak bocor selama sesi (pola Printer Lokal).
+  useEffect(() => {
+    return () => {
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+    };
+  }, [photoUrl]);
 
   const canFoto = photoUrl !== null;
   const fotoFits = canFoto && fitsA4(size, cols, rows, marginCm, paper, orientation);
@@ -180,14 +193,18 @@ export default function PdfExportPage() {
       if (mode === "foto") {
         if (!photoUrl) throw new Error("Upload foto dulu.");
         if (!fotoFits) throw new Error(`Grid ${cols}×${rows} tidak muat di ${paper.name}.`);
-        await sharePasFotoPdf(size, photoUrl, {
+        const sharedFoto = await sharePasFotoPdf(size, photoUrl, {
           cols,
           rows,
           marginCm,
           paper,
           orientation,
         });
-        setInfo(`PDF ${paper.name} (${orientation}) siap dibagikan.`);
+        setInfo(
+          sharedFoto
+            ? `PDF ${paper.name} (${orientation}) siap dibagikan.`
+            : `PDF ${paper.name} (${orientation}) diunduh (berbagi tidak tersedia).`
+        );
       } else {
         // For documents, build PDF first then share
         const doc = await buildTextPdf(docTitle, docBody, paper, orientation, marginCm);
@@ -195,11 +212,15 @@ export default function PdfExportPage() {
         const filename = `dokumen-${paper.id}-${orientation}.pdf`;
         // Use native share
         const { sharePdf: sharePdfFn } = await import("../../shared/nativeShare");
-        await sharePdfFn(blob, filename, {
+        const sharedDokumen = await sharePdfFn(blob, filename, {
           title: docTitle || "Dokumen Printifya",
           text: "Dokumen dari Printifya",
         });
-        setInfo(`PDF dokumen ${paper.name} (${orientation}) siap dibagikan.`);
+        setInfo(
+          sharedDokumen
+            ? `PDF dokumen ${paper.name} (${orientation}) siap dibagikan.`
+            : `PDF dokumen ${paper.name} (${orientation}) diunduh (berbagi tidak tersedia).`
+        );
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal membagikan PDF.");

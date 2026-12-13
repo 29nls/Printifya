@@ -129,6 +129,14 @@ export class BlePrinterDriver {
         optionalServices: KNOWN_BLE_PRINTER_SERVICES,
       });
 
+      // Lepas listener dari perangkat sebelumnya: handler yang tertinggal
+      // bisa mengosongkan server/writeCharacteristic koneksi BARU.
+      if (this.device && this.device !== device) {
+        this.device.removeEventListener?.(
+          "gattserverdisconnected",
+          this.handleGattDisconnected
+        );
+      }
       this.device = device;
       if (this.device.addEventListener) {
         this.device.addEventListener("gattserverdisconnected", this.handleGattDisconnected);
@@ -268,6 +276,17 @@ export class BlePrinterDriver {
   }
 
   disconnect(): void {
+    // Lepas listener lebih dulu: server.disconnect() memicu
+    // gattserverdisconnected yang ikut memanggil onDisconnectCallback —
+    // tanpa ini callback terpanggil dua kali dan listener bocor.
+    try {
+      this.device?.removeEventListener?.(
+        "gattserverdisconnected",
+        this.handleGattDisconnected
+      );
+    } catch {
+      // Abaikan error pelepasan listener
+    }
     try {
       if (this.server && this.server.connected) {
         this.server.disconnect();

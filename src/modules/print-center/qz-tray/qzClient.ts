@@ -55,16 +55,29 @@ function qzCall(
 
 /** Bangun data ESC/POS (base64): init, center, tebal, teks, umpan, potong. */
 export function escposText(header: string, text: string): string {
-  const bytes = [
-    0x1b, 0x40, // ESC @ (init)
-    0x1b, 0x61, 0x01, // ESC a 1 (center)
-    0x1b, 0x45, 0x01, // ESC E 1 (bold on)
-    ...new TextEncoder().encode(`${header}\n`),
-    0x1b, 0x45, 0x00, // bold off
-    ...new TextEncoder().encode(`${text}\n\n`),
-    0x1d, 0x56, 0x42, 0x00, // GS V B 0 (partial cut)
+  const encoder = new TextEncoder();
+  const parts = [
+    new Uint8Array([0x1b, 0x40]), // ESC @ (init)
+    new Uint8Array([0x1b, 0x61, 0x01]), // ESC a 1 (center)
+    new Uint8Array([0x1b, 0x45, 0x01]), // ESC E 1 (bold on)
+    encoder.encode(`${header}\n`),
+    new Uint8Array([0x1b, 0x45, 0x00]), // bold off
+    encoder.encode(`${text}\n\n`),
+    new Uint8Array([0x1d, 0x56, 0x42, 0x00]), // GS V B 0 (partial cut)
   ];
-  return btoa(String.fromCharCode(...bytes));
+  const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  // String.fromCharCode(...bytes) melempar RangeError ("Maximum call stack
+  // size exceeded") untuk teks besar; konversi per potongan 32 KiB.
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
 }
 
 export interface QzClient {

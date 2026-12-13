@@ -114,6 +114,12 @@ describe("BlePrinterDriver", () => {
     driver.disconnect();
     expect(driver.isConnected()).toBe(false);
     expect(mockServer.disconnect).toHaveBeenCalled();
-    expect(onDisconnect).toHaveBeenCalled();
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+    // Listener gattserverdisconnected harus dilepas agar tidak bocor /
+    // tidak memicu callback kedua saat server.disconnect() menembak event.
+    expect(mockDevice.removeEventListener).toHaveBeenCalledWith(
+      "gattserverdisconnected",
+      expect.any(Function)
+    );
   });
 });

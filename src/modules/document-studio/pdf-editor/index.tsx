@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { downloadUrl } from "../../shared/downloadUrl";
 import "../../photo-studio/shared/style.css";
 import "./style.css";
@@ -52,6 +52,18 @@ export default function PdfEditorPage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const selected = docs.find((d) => d.id === selectedId) ?? null;
+
+  // Revoke semua object URL dokumen saat modul ditutup — removeDoc hanya
+  // menjangkau dokumen yang dihapus eksplisit, sisanya bocor di sesi SPA.
+  const docsRef = useRef<PdfDoc[]>(docs);
+  useEffect(() => {
+    docsRef.current = docs;
+  }, [docs]);
+  useEffect(() => {
+    return () => {
+      docsRef.current.forEach((d) => URL.revokeObjectURL(d.url));
+    };
+  }, []);
 
   const addDocs = async (files: FileList | null) => {
     if (!files || files.length === 0) return;

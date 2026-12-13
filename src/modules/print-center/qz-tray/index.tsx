@@ -58,7 +58,17 @@ export default function QzTrayPage() {
   }
   const client = clientRef.current;
 
-  useEffect(() => () => client.disconnect(), [client]);
+  useEffect(
+    () => () => {
+      client.disconnect();
+      // Driver USB/BLE juga harus dilepas saat modul ditutup: tanpa ini
+      // perangkat tetap ter-claim/terhubung dan referensinya hilang, sehingga
+      // penyambungan ulang setelah kembali ke modul gagal (sudah "open").
+      void usbDriverRef.current.disconnect();
+      bleDriverRef.current.disconnect();
+    },
+    [client]
+  );
 
   const refreshPrinters = async () => {
     setBusy(true);

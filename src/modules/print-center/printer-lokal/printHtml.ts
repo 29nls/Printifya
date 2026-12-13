@@ -189,9 +189,14 @@ export function printHtmlSheet(html: string): boolean {
   const trigger = () => {
     if (triggered) return;
     triggered = true;
-    win.focus();
-    win.print();
-    setTimeout(() => iframe.remove(), 60000);
+    try {
+      win.focus();
+      win.print();
+    } finally {
+      // Jadwalkan pelepasan iframe walau print() melempar — tanpa finally
+      // iframe tersembunyi tertinggal di DOM selamanya.
+      setTimeout(() => iframe.remove(), 60000);
+    }
   };
 
   // Tunggu semua gambar termuat agar sheet utuh sebelum dialog cetak muncul.

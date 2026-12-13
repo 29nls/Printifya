@@ -223,10 +223,11 @@ export default function PasFotoWorkflow({
       return;
     }
     setFileName(file.name);
-    setOriginalUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return URL.createObjectURL(file);
-    });
+    // Revoke object URL lama dikelola satu-satunya oleh efek pembersih
+    // [originalUrl] di bawah — jangan dari updater: React boleh
+    // memanggil updater dua kali (StrictMode dev), sehingga URL yang
+    // dibuat di dalamnya bisa bocor tak ter-revoke / ter-revoke ganda.
+    setOriginalUrl(URL.createObjectURL(file));
     setStep("edit");
   };
 

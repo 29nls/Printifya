@@ -153,6 +153,11 @@ export class WebUsbPrinterDriver {
   }
 
   async connectDevice(device: MinimalUsbDevice): Promise<WebUsbPrinterResult> {
+    // Lepas perangkat lama dulu: menimpanya tanpa close/release membuat
+    // interface device lama tetap ter-claim selamanya.
+    if (this.device && this.device !== device) {
+      await this.disconnect();
+    }
     try {
       await device.open();
 
@@ -190,6 +195,11 @@ export class WebUsbPrinterDriver {
         message: `Berhasil terhubung ke USB printer: ${device.productName || "USB Printer"}`,
       };
     } catch (err: unknown) {
+      // Kegagalan setelah open() (mis. selectConfiguration) tidak boleh
+      // meninggalkan perangkat dalam keadaan opened tanpa pemilik.
+      if (device.opened) {
+        await device.close().catch(() => {});
+      }
       const msg = err instanceof Error ? err.message : String(err);
       return {
         ok: false,
@@ -210,22 +220,39 @@ export class WebUsbPrinterDriver {
     }
 
     try {
-      const res = await this.device.transferOut(
-        this.endpointNumber,
-        data.buffer as ArrayBuffer
-      );
-      if (res.status === "ok") {
-        return {
-          ok: true,
-          message: "Data cetak berhasil dikirim.",
-          bytesWritten: res.bytesWritten,
-        };
-      } else {
-        return {
-          ok: false,
-          message: `Transfer data USB status: ${res.status}`,
-        };
+      // transferOut boleh menulis sebagian (partial) dengan status "ok" —
+      // teruskan sisanya sampai habis. Setiap potongan dikirim sebagai
+      // ArrayBuffer miliknya sendiri: `data.buffer` bisa memuat byte di
+      // luar rentang view bila pemanggil memberi subarray.
+      let offset = 0;
+      let totalWritten = 0;
+      while (offset < data.length) {
+        const chunk = data.subarray(offset);
+        const buf =
+          chunk.byteOffset === 0 && chunk.byteLength === chunk.buffer.byteLength
+            ? (chunk.buffer as ArrayBuffer)
+            : (chunk.slice().buffer as ArrayBuffer);
+        const res = await this.device.transferOut(this.endpointNumber, buf);
+        if (res.status !== "ok") {
+          return {
+            ok: false,
+            message: `Transfer data USB status: ${res.status}`,
+          };
+        }
+        if (res.bytesWritten <= 0) {
+          return {
+            ok: false,
+            message: `Transfer data USB terhenti pada ${totalWritten} dari ${data.length} byte.`,
+          };
+        }
+        totalWritten += res.bytesWritten;
+        offset += res.bytesWritten;
       }
+      return {
+        ok: true,
+        message: "Data cetak berhasil dikirim.",
+        bytesWritten: totalWritten,
+      };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       return {
