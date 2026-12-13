@@ -10,9 +10,12 @@
  *   `public/mediapipe/` agar tetap offline (APK tidak boleh ambil dari CDN).
  * - `FilesetResolver.forVisionTasks("/mediapipe/wasm")` memuat WASM dari
  *   aset lokal, bukan jsdelivr.
- * - Singleton: init sekali (lazy), di-memo. `detectFace` sinkron SETELAH init
- *   selesai — `getFaceDetector()` harus ditunggu dulu.
- * - Fallback: bila MediaPipe gagal init (WASM/_SIMD tidak didukung, model
+ * - Singleton: init sekali (lazy), di-memo. Detektor dibuat dalam mode IMAGE
+ *   (`detect()` sinkron SETELAH init — `getFaceDetectorHandle()` harus
+ *   ditunggu dulu); frame video beralih ke mode VIDEO via `setOptions` di
+ *   `detectFaceForVideoAsync`, diserialkan agar pergantian mode tidak balapan.
+ * - Fallback: delegate GPU yang gagal dibuat dicoba sekali dengan CPU.
+ *   Bila MediaPipe gagal init (WASM/_SIMD tidak didukung, model
  *   rusak) atau gagal inferensi, jatuh ke heuristik warna-kulit lama
  *   (`detectFace` / `detectFaceFromPixels`). Jalur video per-frame juga
  *   fallback ke heuristik agar pipeline tidak berhenti.
@@ -42,10 +45,12 @@ type DetectableSource =
   | OffscreenCanvas;
 
 interface DetectorHandle {
-  /** Deteksi pada still image. Sinkron SETELAH init. */
+  /** Deteksi pada still image (mode IMAGE). Sinkron SETELAH init. */
   detect(source: DetectableSource, srcW: number, srcH: number): FaceRegion | null;
   /** Deteksi pada frame video (mode VIDEO, timestamp monoton). */
   detectForVideo(source: HTMLVideoElement | ImageBitmap, timestampMs: number, srcW: number, srcH: number): FaceRegion | null;
+  /** Pindah mode IMAGE/VIDEO (setOptions async) — hanya handle aktif. */
+  setRunningMode?(mode: "IMAGE" | "VIDEO"): Promise<void>;
   /** MediaPipe aktif? false → pemanggil tahu sedang memakai fallback. */
   readonly active: boolean;
 }
@@ -67,10 +72,41 @@ const heuristicHandle: DetectorHandle = {
 let detectorPromise: Promise<DetectorHandle> | null = null;
 let cached: DetectorHandle | null = null;
 
+/** Antrean serial pergantian mode — detect()/detectForVideo() sinkron, jadi
+ *  ensure-mode + detect harus atomik agar panggilan IMAGE/VIDEO tak balapan. */
+let modeQueue: Promise<void> = Promise.resolve();
+
+function runInMode<T>(
+  handle: DetectorHandle,
+  mode: "IMAGE" | "VIDEO",
+  fn: () => T
+): Promise<T> {
+  const run = modeQueue.then(async () => {
+    await handle.setRunningMode?.(mode);
+    return fn();
+  });
+  modeQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
 /** Ambil handle detektor (init lazy, memo). Gagal → handle heuristik. */
 export function getFaceDetectorHandle(): Promise<DetectorHandle> {
   if (cached) return Promise.resolve(cached);
-  if (!detectorPromise) detectorPromise = initMediaPipe();
+  if (!detectorPromise) {
+    detectorPromise = initMediaPipe().then((handle) => {
+      if (handle.active) {
+        cached = handle;
+      } else {
+        // Gagal total (GPU+CPU): jangan memo promise gagal selamanya — call
+        // berikutnya boleh mencoba lagi; call ini tetap memakai heuristik.
+        detectorPromise = null;
+      }
+      return handle;
+    });
+  }
   return detectorPromise;
 }
 
@@ -79,14 +115,25 @@ async function initMediaPipe(): Promise<DetectorHandle> {
     const { FilesetResolver, FaceDetector: FaceDetectorClass } = await import("@mediapipe/tasks-vision");
     const vision = await FilesetResolver.forVisionTasks(WASM_BASE);
     // Dynamic import: static import pulls vendor-mediapipe into entry preload (smoke leak); lazy chunk only on first detect.
-    const detector: FaceDetector = await FaceDetectorClass.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: MODEL_PATH,
-        delegate: "GPU",
-      },
-      runningMode: "VIDEO",
-      minDetectionConfidence: 0.5,
-    });
+    const create = (delegate: "GPU" | "CPU") =>
+      FaceDetectorClass.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: MODEL_PATH,
+          delegate,
+        },
+        // Mode awal IMAGE: jalur utama foto diam memanggil detect(); frame
+        // video beralih ke VIDEO via setOptions (lihat detectFaceForVideoAsync).
+        runningMode: "IMAGE",
+        minDetectionConfidence: 0.5,
+      });
+    let detector: FaceDetector;
+    try {
+      detector = await create("GPU");
+    } catch {
+      // GPU tidak tersedia (mis. konteks WebGL gagal) — coba sekali CPU.
+      detector = await create("CPU");
+    }
+    let runningMode: "IMAGE" | "VIDEO" = "IMAGE";
     const handle: DetectorHandle = {
       detect(source, srcW, srcH) {
         const res = detector.detect(source as Parameters<FaceDetector["detect"]>[0]);
@@ -99,13 +146,16 @@ async function initMediaPipe(): Promise<DetectorHandle> {
         );
         return pickLargest(res.detections, srcW, srcH);
       },
+      async setRunningMode(mode) {
+        if (runningMode === mode) return;
+        await detector.setOptions({ runningMode: mode });
+        runningMode = mode;
+      },
       active: true,
     };
-    cached = handle;
     return handle;
   } catch {
-    // WASM/SIMD/model gagal — heuristik kulit lama tetap berjalan.
-    cached = heuristicHandle;
+    // WASM/SIMD/model gagal (GPU+CPU) — heuristik kulit lama tetap berjalan.
     return heuristicHandle;
   }
 }
@@ -146,7 +196,10 @@ export async function detectFaceAsync(source: HTMLImageElement | HTMLCanvasEleme
   if (!srcW || !srcH) return null;
   if (handle.active) {
     try {
-      return handle.detect(source, srcW, srcH);
+      // detect() hanya sah di mode IMAGE — pastikan mode dulu (serial).
+      return await runInMode(handle, "IMAGE", () =>
+        handle.detect(source, srcW, srcH)
+      );
     } catch {
       // inferensi gagal → heuristik
     }
@@ -167,7 +220,10 @@ export async function detectFaceForVideoAsync(
   const handle = await getFaceDetectorHandle();
   if (handle.active) {
     try {
-      return handle.detectForVideo(source, timestampMs, srcW, srcH);
+      // detectForVideo() hanya sah di mode VIDEO — pastikan mode dulu (serial).
+      return await runInMode(handle, "VIDEO", () =>
+        handle.detectForVideo(source, timestampMs, srcW, srcH)
+      );
     } catch {
       // inferensi gagal → heuristik
     }

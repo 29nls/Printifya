@@ -67,15 +67,26 @@ const MIN_APK_BYTES = 100 * 1024;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
+/** Versi build-time dari package.json (di-inject vite.config.ts via define).
+ *  Guard typeof agar tidak ReferenceError di Node/vitest tanpa define. */
+const FALLBACK_VERSION: string =
+  typeof __APP_VERSION__ !== "undefined" && __APP_VERSION__
+    ? __APP_VERSION__
+    : "0.0.0";
+
 async function getCurrentVersion(): Promise<{ version: string; versionCode: number }> {
   try {
     const info = await App.getInfo();
+    const version = info.version?.trim() ? info.version : FALLBACK_VERSION;
     return {
-      version: info.version,
-      versionCode: parseVersionCode(info.version),
+      version,
+      versionCode: parseVersionCode(version),
     };
   } catch {
-    return { version: "0.0.0", versionCode: 0 };
+    return {
+      version: FALLBACK_VERSION,
+      versionCode: parseVersionCode(FALLBACK_VERSION),
+    };
   }
 }
 

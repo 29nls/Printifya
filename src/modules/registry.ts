@@ -10,8 +10,17 @@ const PrintCenterPage = lazy(() => import("./print-center"));
 const AiAssistantPage = lazy(() => import("./ai-assistant"));
 const ToolsPage = lazy(() => import("./tools"));
 
-// Photo Studio (pas-foto pages are factory-generated, one import for all 3)
-import { PasFoto2x3Page, PasFoto3x4Page, PasFoto4x6Page } from "./photo-studio/shared/pasFotoPages";
+// Photo Studio (pas-foto pages are factory-generated; lazy seperti halaman lain
+// agar PasFotoWorkflow + cropperjs tidak masuk chunk/graph preload entry)
+const PasFoto2x3Page = lazy(() =>
+  import("./photo-studio/shared/pasFotoPages").then((m) => ({ default: m.PasFoto2x3Page })),
+);
+const PasFoto3x4Page = lazy(() =>
+  import("./photo-studio/shared/pasFotoPages").then((m) => ({ default: m.PasFoto3x4Page })),
+);
+const PasFoto4x6Page = lazy(() =>
+  import("./photo-studio/shared/pasFotoPages").then((m) => ({ default: m.PasFoto4x6Page })),
+);
 const VisaPhotoPage = lazy(() => import("./photo-studio/visa-photo"));
 const CustomSizePage = lazy(() => import("./photo-studio/custom-size"));
 

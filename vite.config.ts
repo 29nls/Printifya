@@ -1,8 +1,17 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const pkg = JSON.parse(
+  readFileSync(resolve(process.cwd(), "package.json"), "utf-8"),
+) as { version: string };
+
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   // Worker sebagai ES module: semua pemakai membuat worker dengan
   // `{ type: "module" }`, dan format es mendukung code-splitting — worker
   // ekspor PDF mengimpor jsPDF yang berisi dynamic import (html2canvas dll),

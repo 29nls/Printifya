@@ -7,7 +7,9 @@
  * (fetch → Blob → createImageBitmap → OffscreenCanvas → convertToBlob),
  * perakitan jsPDF (`assembleSheet` — sumber yang sama dengan jalur thread
  * utama, jadi tata letak identik), dan `doc.output("blob")`. Thread utama hanya
- * fetch data URL kecil + post + menerima Blob hasil (transfer zero-copy).
+ * fetch data URL kecil + post + menerima ArrayBuffer hasil (transfer
+ * zero-copy — Blob bukan Transferable di semua browser), lalu membangun
+ * ulang Blob dari buffer tersebut.
  * `autoPrint` ikut di-worker (jsPDF murni) agar jalur cetak juga tidak
  * membekukan UI. Fallback thread utama bila tanpa Worker.
  */
@@ -44,5 +46,5 @@ export type PdfWorkerRequest = {
 export type PdfWorkerRequestNoId = Omit<PdfWorkerRequest, "id">;
 
 export type PdfWorkerResponse =
-  | { type: "build"; id: number; ok: true; blob: Blob }
+  | { type: "build"; id: number; ok: true; buffer: ArrayBuffer }
   | { type: "build"; id: number; ok: false; error: string };

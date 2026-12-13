@@ -22,7 +22,7 @@ interface Job {
   printerId: string;
   doc: string;
   createdAt: string;
-  status: "antre" | "mengirim" | "berhasil" | "gagal";
+  status: "antre" | "mengirim" | "berhasil" | "gagal" | "tidak-terverifikasi";
   note?: string;
 }
 
@@ -153,36 +153,42 @@ export default function NetworkPrinterPage() {
       requestedAttributes: ["printer-state", "printer-is-accepting-jobs"],
     });
 
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 4000);
-    let reached = false;
     let detailMsg = "";
 
     try {
-      // Coba fetch normal (CORS) dulu untuk printer yang mengizinkan Web IPP
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/ipp" },
-        body: packet.buffer as ArrayBuffer,
-        signal: ctrl.signal,
-      });
-      if (res.ok) {
-        const buf = await res.arrayBuffer();
-        try {
-          const parsed = parseIppResponse(buf);
-          reached = true;
-          detailMsg = `IPP Aktif (${parsed.statusMessage})`;
-        } catch {
-          reached = true;
-          detailMsg = "Printer merespons HTTP OK";
+      // Coba fetch normal (CORS) dulu untuk printer yang mengizinkan Web IPP.
+      // AbortController + timeout baru per percobaan (yang lama mungkin sudah
+      // abort — sinyal yang sama tidak bisa dipakai ulang).
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4000);
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/ipp" },
+          body: packet.buffer as ArrayBuffer,
+          signal: ctrl.signal,
+        });
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          try {
+            const parsed = parseIppResponse(buf);
+            detailMsg = `IPP Aktif (${parsed.statusMessage})`;
+          } catch {
+            detailMsg = "Printer merespons HTTP OK";
+          }
+        } else {
+          detailMsg = `HTTP Error ${res.status}`;
         }
-      } else {
-        reached = true;
-        detailMsg = `HTTP Error ${res.status}`;
+      } finally {
+        clearTimeout(t);
       }
     } catch {
       // Jika diblokir oleh CORS browser (kondisi umum IPP lintas asal di client-side),
-      // uji konektivitas via mode no-cors dengan biner paket IPP yang sama
+      // uji konektivitas via mode no-cors dengan biner paket IPP yang sama.
+      // Respons no-cors selalu opaque (resolve tanpa isi) — itu BUKAN bukti
+      // printer merespons, jadi hasilnya "tidak terverifikasi", bukan terjangkau.
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4000);
       try {
         await fetch(url, {
           method: "POST",
@@ -191,18 +197,15 @@ export default function NetworkPrinterPage() {
           signal: ctrl.signal,
           mode: "no-cors",
         });
-        reached = true;
-        detailMsg = "Host terjangkau (CORS browser membatasi pembacaan paket respons)";
+        detailMsg =
+          "Tidak terverifikasi — respons diblokir CORS; printer mungkin merespons";
       } catch {
-        reached = false;
         detailMsg = "Tidak terjangkau — periksa alamat/port atau firewall";
+      } finally {
+        clearTimeout(t);
       }
     }
-    clearTimeout(t);
-    setStatusMap((m) => ({
-      ...m,
-      [p.id]: reached ? detailMsg : "Tidak terjangkau — periksa alamat/port atau firewall",
-    }));
+    setStatusMap((m) => ({ ...m, [p.id]: detailMsg }));
     setChecking(null);
   };
 
@@ -277,28 +280,39 @@ export default function NetworkPrinterPage() {
       });
 
       const url = `http://${p.host}:${p.port}${p.path}`;
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 5000);
       let success = false;
+      // no-cors opaque: paket mungkin terkirim tapi tak bisa diverifikasi —
+      // jangan ditandai berhasil dan jangan dicatat sebagai delivered.
+      let unverified = false;
       let note = "";
 
       try {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/ipp" },
-          body: ippPacket.buffer as ArrayBuffer,
-          signal: ctrl.signal,
-        });
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          const parsed = parseIppResponse(buf);
-          success = parsed.statusCode === 0x0000;
-          note = `Dikirim via IPP (Status: ${parsed.statusMessage}).`;
-        } else {
-          note = `Gagal mengirim ke IPP (HTTP ${res.status}).`;
+        // AbortController + timeout baru per percobaan (yang lama mungkin
+        // sudah abort — sinyal yang sama tidak bisa dipakai ulang).
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 5000);
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/ipp" },
+            body: ippPacket.buffer as ArrayBuffer,
+            signal: ctrl.signal,
+          });
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            const parsed = parseIppResponse(buf);
+            success = parsed.statusCode === 0x0000;
+            note = `Dikirim via IPP (Status: ${parsed.statusMessage}).`;
+          } else {
+            note = `Gagal mengirim ke IPP (HTTP ${res.status}).`;
+          }
+        } finally {
+          clearTimeout(t);
         }
       } catch {
         // Fallback CORS browser: coba pengiriman blind via no-cors
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 5000);
         try {
           await fetch(url, {
             method: "POST",
@@ -307,27 +321,36 @@ export default function NetworkPrinterPage() {
             signal: ctrl.signal,
             mode: "no-cors",
           });
-          success = true;
-          note = "Paket IPP terkirim ke printer (mode no-cors browser).";
+          unverified = true;
+          note =
+            "Tidak terverifikasi — respons diblokir CORS; printer mungkin menerima paket IPP (mode no-cors browser).";
         } catch {
           success = false;
           note = "Gagal menjangkau host IPP. Gunakan fallback Ekspor PDF.";
+        } finally {
+          clearTimeout(t);
         }
       }
-      clearTimeout(t);
 
       setJobs((prev) =>
         prev.map((j) =>
           j.id === job.id
             ? {
                 ...j,
-                status: success ? "berhasil" : "gagal",
+                status: unverified
+                  ? "tidak-terverifikasi"
+                  : success
+                    ? "berhasil"
+                    : "gagal",
                 note,
               }
             : j
         )
       );
-      recordPrint({ name: p.name, paperSize: "A4", ok: success });
+      // Hasil tak terverifikasi tidak dicatat sebagai berhasil/delivered.
+      if (!unverified) {
+        recordPrint({ name: p.name, paperSize: "A4", ok: success });
+      }
       return;
     } catch {
       // Abaikan error format IPP

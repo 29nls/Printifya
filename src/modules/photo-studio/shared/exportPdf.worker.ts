@@ -72,7 +72,10 @@ ctx.onmessage = async (e) => {
     assembleSheet(doc, jpegs, size, options);
     if (autoPrint) doc.autoPrint();
     const blob = doc.output("blob");
-    ctx.postMessage({ type: "build", id: msg.id, ok: true, blob }, [blob]);
+    // Blob tidak bisa di-transfer di semua browser (DataCloneError) —
+    // transfer ArrayBuffer-nya; pemanggil membangun ulang Blob darinya.
+    const buffer = await blob.arrayBuffer();
+    ctx.postMessage({ type: "build", id: msg.id, ok: true, buffer }, [buffer]);
   } catch (err) {
     ctx.postMessage({
       type: "build",

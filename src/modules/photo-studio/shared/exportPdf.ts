@@ -205,7 +205,8 @@ function getPdfWorkerClient(): PdfWorkerClient | null {
 /**
  * Bangun blob PDF — lewat Web Worker bila tersedia, fallback thread utama.
  * `dataUrls` data URL ber-bingkai (kecil); worker melakukan konversi JPEG +
- * perakitan + output blob (transfer zero-copy).
+ * perakitan + output blob (ArrayBuffer hasil di-transfer zero-copy, lalu
+ * Blob dibangun ulang di sini).
  */
 export async function buildSheetBlob(
   size: PasFotoSize,
@@ -225,7 +226,7 @@ export async function buildSheetBlob(
         autoPrint,
       });
       if (!res.ok) throw new Error(res.error);
-      return res.blob;
+      return new Blob([res.buffer], { type: "application/pdf" });
     } catch {
       // Worker gagal (mis. tanpa createImageBitmap di worker) → jalur lama.
     }
