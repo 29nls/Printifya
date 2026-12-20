@@ -1,12 +1,9 @@
 # Printifya
 
-[![GitHub Release](https://img.shields.io/github/v/release/29nls/Printifya?style=flat-square&logo=github)](https://github.com/29nls/Printifya/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/29nls/Printifya/total?style=flat-square&logo=android&color=green)](https://github.com/29nls/Printifya/releases/latest)
-[![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android)](https://github.com/29nls/Printifya/releases/latest)
 [![License](https://img.shields.io/github/license/29nls/Printifya?style=flat-square)](LICENSE)
 
 Aplikasi web cetak pas foto & dokumen: studio pas foto, editor dokumen,
-pencetakan, dan bantuan AI. Tersedia sebagai **web app** dan **Android APK**.
+pencetakan, dan bantuan AI. Berjalan di peramban sebagai PWA.
 
 - **[FEATURES.md](FEATURES.md)** — matriks fitur lengkap semua modul (foto,
   dokumen, print, AI) beserta contoh nama file hasil.
@@ -15,8 +12,6 @@ pencetakan, dan bantuan AI. Tersedia sebagai **web app** dan **Android APK**.
 - **[docs/project prd.md](docs/project%20prd.md)** — PRD (Product Requirements
   Document) proyek.
 
-> 📱 **Download APK**: [v1.0.0](https://github.com/29nls/Printifya/releases/download/v1.0.0/Printifya.apk)
-> (7.3 MB, Android 7.0+, signed release)
 
 ## Struktur Modul
 
@@ -236,225 +231,12 @@ npm run build      # typecheck + production build
 npm run typecheck  # typecheck saja
 ```
 
-## Android (Capacitor)
-
-Printifya bisa dibangun sebagai aplikasi Android menggunakan
-[Capacitor](https://capacitorjs.com/). Aplikasi Android menggunakan WebView
-untuk menjalankan web app yang sama persis.
-
-### Prasyarat
-
-- **JDK 17+** — unduh dari [Adoptium](https://adoptium.net/) atau `brew install openjdk@17`
-- **Android Studio** — unduh dari [developer.android.com](https://developer.android.com/studio)
-- **Android SDK** — terpasang lewat Android Studio SDK Manager (API 36+)
-
-### Build
+## Deploy Web (Cloudflare Workers)
 
 ```bash
-npm run android:build   # typecheck + build + sync ke Android
+npm run deploy      # build + wrangler deploy
+npm run deploy:dry  # build + dry-run
 ```
 
-### Buka di Android Studio
+Produksi: https://print.maceng.my.id
 
-```bash
-npm run android:open    # buka project Android di Android Studio
-```
-
-Lalu klik **Run ▶** di Android Studio untuk menginstall ke emulator/perangkat.
-
-### Build APK tanpa Android Studio
-
-```bash
-npm run build && npx cap sync android
-cd android && ./gradlew assembleDebug
-# APK: android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-### Plugin Capacitor
-
-| Plugin | Fungsi |
-|---|---|
-| `@capacitor/core` | Core runtime |
-| `@capacitor/camera` | Akses kamera & galeri |
-| `@capacitor/filesystem` | Baca/tulis file |
-| `@capacitor/share` | Native share sheet (bagikan PDF) |
-| `@capacitor/splash-screen` | Splash screen custom |
-| `@capacitor/app` | App info & lifecycle |
-| `@capacitor/browser` | Buka URL eksternal |
-| `@capacitor/preferences` | Local storage key-value |
-| `@capacitor/device` | Info perangkat |
-
-### Catatan
-
-- Fitur QZ Tray (WebSocket ke localhost) tidak tersedia di Android — gunakan
-  fallback PDF Export atau cetak via dialog bawaan.
-- Fitur Network Printer (IPP) juga terbatas di Android WebView.
-- Upload foto dari galeri berfungsi via `<input type="file" />` (WebView).
-- Ekspor PDF tetap berfungsi — file diunduh ke folder Download perangkat.
-- **Native Share** — Tombol "Bagikan" di PDF Export menggunakan Android share
-  sheet untuk membagikan PDF via WhatsApp, Email, Bluetooth, dll. Di web,
-  fitur ini menggunakan Web Share API atau fallback ke download.
-
-### Auto-Update (GitHub Releases)
-
-Printifya mendukung auto-update untuk aplikasi Android menggunakan GitHub Releases.
-Saat versi baru tersedia, pengguna akan melihat dialog untuk mengunduh dan
-menginstall update.
-
-#### Cara Kerja
-
-1. App mengecek GitHub Releases API **saat startup** dan **setiap 6 jam**
-2. Delay 5 detik setelah startup untuk memastikan app loaded
-3. Jika versi baru ditemukan, dialog update muncul dengan:
-   - Versi saat ini → versi baru
-   - Release notes (auto-generated dari changelog)
-   - Progress bar saat download
-4. User klik **"Update Sekarang"** → APK diunduh → Android installer terbuka
-5. User bisa **skip versi** tertentu ("Nanti Saja") — versi itu tidak akan ditanya lagi
-
-#### Unduhan APK (bebas CORS)
-
-Di Android unduhan APK **tidak** memakai `fetch` WebView: endpoint aset GitHub
-(`release-assets.githubusercontent.com`) tidak mengirim header
-`Access-Control-Allow-Origin`, sehingga `fetch` selalu gagal dengan
-`TypeError: Failed to fetch` di WebView. Karena itu `downloadApk` memakai HTTP
-native (`Filesystem.downloadFile`: mengikuti redirect 302 → signed URL, progres
-byte asli) lalu memverifikasi ukuran file terhadap `fileSize` dari GitHub API
-sebelum diserahkan ke installer. `fetch` hanya dipakai di web atau bila plugin
-native tidak mendukung. Bila semuanya gagal, dialog menawarkan **"Buka di
-Browser"** agar pengguna tetap bisa mengunduh APK dari halaman rilis.
-
-#### Izin pemasangan APK
-
-Android 8+ memblokir pemasangan sampai pengguna mengaktifkan **"Install
-aplikasi tidak dikenal"** untuk Printifya. Karena itu, sebelum mengunduh,
-aplikasi menanya status izin ke plugin native
-(`ApkInstaller.canInstallPackages()`); bila belum aktif, dialog menampilkan
-pesan yang jelas plus tombol **"Buka Pengaturan"** (method
-`openInstallSettings()` membuka `ACTION_MANAGE_UNKNOWN_APP_SOURCES` langsung ke
-halaman aplikasi ini). Efeknya unduhan 3+ MB tidak terbuang hanya untuk
-ditolak installer, dan pengguna tidak perlu mencari sendiri di Pengaturan.
-Begitu izin diaktifkan dan pengguna kembali ke aplikasi (listener
-`appStateChange`), update dilanjutkan otomatis — tanpa menekan "Coba Lagi". APK
-lama yang belum punya kedua method itu tetap berfungsi: izin dianggap ada dan
-installer Android yang memutuskan saat pemasangan.
-
-#### Check Interval
-
-| Trigger | Keterangan |
-|---|---|
-| App startup | Delay 5 detik, lalu cek |
-| Setiap 6 jam | Background check otomatis |
-| Manual | User bisa pull-to-refresh (future) |
-
-> **Tip**: Update check hanya berjalan di Android (via Capacitor). Di web,
-> fitur ini tidak aktif karena tidak ada mekanisme install APK.
-
-#### Setup GitHub Releases
-
-**1. Update konfigurasi di `src/App.tsx`:**
-
-```ts
-const GITHUB_OWNER = "printifya";  // Ganti dengan owner kamu
-const GITHUB_REPO = "printifya-app";  // Ganti dengan repo kamu
-```
-
-**2. Create GitHub Personal Access Token:**
-
-- Buka GitHub Settings → Developer Settings → Personal Access Tokens
-- Buat token baru dengan scope `repo`
-- Simpan token ini untuk digunakan saat release
-
-**3. Release Manual:**
-
-```bash
-# Bump version & create release
-node scripts/release.mjs 1.2.0
-
-# Atau dry-run dulu
-node scripts/release.mjs 1.2.0 --dry-run
-
-# Push tags ke GitHub
-git push && git push --tags
-```
-
-**4. Release Otomatis (GitHub Actions):**
-
-```bash
-# Create & push tag
-git tag v1.2.0
-git push origin v1.2.0
-```
-
-GitHub Actions akan otomatis:
-- Build web assets
-- Build release APK (signed)
-- Create GitHub Release dengan APK ter-attach
-
-#### Release Script
-
-| Command | Fungsi |
-|---|---|
-| `npm run release 1.2.0` | **Full release** (build + commit + push + tag + release) |
-| `npm run release:dry 1.2.0` | Dry run tanpa publish |
-| `npm run release:no-push 1.2.0` | Build + commit tanpa push |
-| `npm run release:local 1.2.0` | Build APK saja (no git, no release) |
-
-**Auto-Changelog:** Release script otomatis generate changelog dari commit messages
-(conventional commits: `feat`, `fix`, `perf`, dll) ke `CHANGELOG.md` dan GitHub Release notes.
-
-**Full release flow:**
-```bash
-npm run release 1.2.0
-# Output:
-# ✅ Build web assets
-# ✅ Build release APK (signed)
-# ✅ Git commit: "chore: release v1.2.0"
-# ✅ Git push to GitHub
-# ✅ Git tag: v1.2.0
-# ✅ Push tag to GitHub
-# ✅ Create GitHub Release with APK
-# ✅ Users auto-update within 6 hours
-```
-
-#### Alur Auto-Update
-
-```
-GitHub Release (v1.2.0 + Printifya.apk)
-         ↓
-GitHub Releases API (latest)
-         ↓
-App Startup (setiap 6 jam)
-         ↓
-┌─────────────────────────────┐
-│ Versi Baru?                 │
-│ v1.1.0 → v1.2.0            │
-└─────────────┬───────────────┘
-              ↓ Yes
-┌─────────────────────────────┐
-│ Dialog Update Muncul        │
-│ [Update Sekarang] [Nanti]   │
-└─────────────┬───────────────┘
-              ↓ Update Sekarang
-┌─────────────────────────────┐
-│ Download APK (progress bar) │
-│ 7.3 MB — 50%               │
-└─────────────┬───────────────┘
-              ↓
-┌─────────────────────────────┐
-│ Package Installer Muncul    │
-│ [Install] [Batal]           │
-└─────────────────────────────┘
-```
-
-#### Files
-
-| File | Fungsi |
-|---|---|
-| `src/modules/shared/autoUpdate.ts` | Core update logic + GitHub API parser |
-| `src/components/UpdateDialog.tsx` | UI dialog |
-| `src/components/useAutoUpdate.ts` | React hook |
-| `src/modules/shared/apkInstaller.ts` | Bridge ke plugin native ApkInstaller (install APK + izin pemasangan) |
-| `android/app/src/main/java/com/printifya/app/ApkInstallerPlugin.java` | Plugin native: buka installer, cek izin pemasangan, buka layar pengaturannya |
-| `scripts/release.mjs` | Release automation script |
-| `.github/workflows/release.yml` | GitHub Actions workflow |

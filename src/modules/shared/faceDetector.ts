@@ -7,7 +7,7 @@
  *
  * Arsitektur:
  * - WASM runtime (14.9 MB) + model BlazeFace (230 KB) dibundel lokal di
- *   `public/mediapipe/` agar tetap offline (APK tidak boleh ambil dari CDN).
+ *   `public/mediapipe/` agar tetap offline (tidak boleh ambil dari CDN).
  * - `FilesetResolver.forVisionTasks("/mediapipe/wasm")` memuat WASM dari
  *   aset lokal, bukan jsdelivr.
  * - Singleton: init sekali (lazy), di-memo. Detektor dibuat dalam mode IMAGE

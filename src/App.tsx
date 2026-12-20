@@ -3,8 +3,6 @@ import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom"
 import { LEAF_MODULES, MODULES } from "./modules/registry";
 import ModuleErrorBoundary from "./components/ModuleErrorBoundary";
 import Home from "./pages/Home";
-import { useAutoUpdate } from "./components/useAutoUpdate";
-import UpdateDialog from "./components/UpdateDialog";
 
 // Halaman Cetak Cepat memuat mesin pas foto (cropperjs) — jangan tarik ke
 // entry; biarkan dimuat saat rute /mulai dibuka seperti modul lain.
@@ -19,13 +17,7 @@ function PageLoader() {
   );
 }
 
-const GITHUB_OWNER = "29nls";
-const GITHUB_REPO = "Printifya";
-
 export default function App() {
-  const { hasUpdate, updateInfo, currentVersion, isChecking, checkNow, dismiss, onSkip } =
-    useAutoUpdate({ githubOwner: GITHUB_OWNER, githubRepo: GITHUB_REPO });
-
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const location = useLocation();
@@ -133,19 +125,7 @@ export default function App() {
         </div>
 
         <div className="sidebar-footer">
-          <span className="sidebar-version">v{currentVersion}</span>
-          <button
-            className="sidebar-check-btn"
-            onClick={checkNow}
-            disabled={isChecking}
-          >
-            {isChecking ? (
-              <span className="spinner-inline" />
-            ) : (
-              "🔄"
-            )}
-            {isChecking ? "Memeriksa…" : "Periksa Update"}
-          </button>
+          <span className="sidebar-version">v{__APP_VERSION__}</span>
         </div>
       </aside>
 
@@ -194,15 +174,6 @@ export default function App() {
           </Routes>
         </Suspense>
       </main>
-
-      {hasUpdate && updateInfo && (
-        <UpdateDialog
-          updateInfo={updateInfo}
-          currentVersion={currentVersion}
-          onDismiss={dismiss}
-          onSkip={onSkip}
-        />
-      )}
     </div>
   );
 }

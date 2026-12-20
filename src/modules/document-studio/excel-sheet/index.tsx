@@ -72,6 +72,13 @@ export default function ExcelSheetPage() {
   const [saveError, setSaveError] = useState("");
   const [printing, setPrinting] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
+  // Lembar aktif terbaru untuk callback async impor CSV: `activeSheet` dari
+  // closure render saat file dipilih bisa basi bila pengguna berpindah
+  // lembar selama berkas dibaca, dan impor akan masuk ke lembar yang salah.
+  const activeSheetRef = useRef(activeSheet);
+  useEffect(() => {
+    activeSheetRef.current = activeSheet;
+  }, [activeSheet]);
   const gridRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
 
@@ -277,7 +284,11 @@ export default function ExcelSheetPage() {
     if (!file) return;
 
     const reader = new FileReader();
+    reader.onerror = () => {
+      setError("File CSV gagal dibaca. Coba berkas lain.");
+    };
     reader.onload = () => {
+      const sheetIdx = activeSheetRef.current;
       const text = String(reader.result || "");
       try {
         const rows = parseCsv(text);
@@ -288,7 +299,7 @@ export default function ExcelSheetPage() {
 
         setGrids((prev) => {
           const next = cloneGrids(prev);
-          const current = next[activeSheet];
+          const current = next[sheetIdx];
           for (let r = 0; r < Math.min(rows.length, ROWS); r++) {
             for (let c = 0; c < Math.min(rows[r].length, COLS); c++) {
               current[r][c] = rows[r][c];

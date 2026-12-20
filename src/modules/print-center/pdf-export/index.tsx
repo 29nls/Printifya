@@ -12,6 +12,7 @@ import {
   type SheetOrientation,
 } from "../../photo-studio/shared/exportPdf";
 import { getPaper, PAPER_SIZES, type PaperSize } from "../../photo-studio/shared/paperSize";
+import { sharePdf as sharePdfFile } from "../../shared/nativeShare";
 import { printHtmlSheet } from "../printer-lokal/printHtml";
 import { recordPrint } from "../../print-history/printHistoryStorage";
 import "../../photo-studio/shared/style.css";
@@ -210,9 +211,8 @@ export default function PdfExportPage() {
         const doc = await buildTextPdf(docTitle, docBody, paper, orientation, marginCm);
         const blob = doc.output("blob");
         const filename = `dokumen-${paper.id}-${orientation}.pdf`;
-        // Use native share
-        const { sharePdf: sharePdfFn } = await import("../../shared/nativeShare");
-        const sharedDokumen = await sharePdfFn(blob, filename, {
+        // Bagikan via Web Share API (fallback unduh)
+        const sharedDokumen = await sharePdfFile(blob, filename, {
           title: docTitle || "Dokumen Printifya",
           text: "Dokumen dari Printifya",
         });

@@ -1,11 +1,7 @@
 name: CI
 
-# Gerbang mutu untuk setiap push dan pull request.
-#
-# Sengaja terpisah dari `release.yml`. Alur rilis dipicu oleh tag, jadi tanpa
-# berkas ini kegagalan tes baru terlihat saat APK hendak dibuat — terlambat, dan
-# tanpa apa pun yang menahan push sebelumnya. `release.yml` dibiarkan apa adanya
-# agar rilis tetap dapat dijalankan meski ada tes yang belum diperbaiki.
+# Gerbang mutu untuk setiap push dan pull request: typecheck, tes, build, dan
+# smoke test aset.
 
 on:
   push:
@@ -26,10 +22,6 @@ permissions:
 jobs:
   verify:
     name: Typecheck, tes, dan build
-    # Tanpa langkah khusus citra: Node dan npm datang dari setup-node, dan job ini
-    # tidak menyentuh paket sistem. Migrasi label ubuntu-latest ke Ubuntu 26.04
-    # (19 Okt–19 Nov 2026) karena itu tidak mengubah apa pun di sini — yang
-    # bergantung pada isi citra hanya job Android di release.yml.
     runs-on: ubuntu-latest
     steps:
       # Node 24 di kedua action: versi @v4-nya masih menargetkan Node 20 yang
@@ -67,25 +59,3 @@ jobs:
       # ingat menjalankannya secara manual.
       - name: Smoke (chunk PDF tidak bocor ke entry)
         run: node smoke.mjs
-
-  android-canary:
-    name: Bangun APK rilis (tanpa terbit)
-    # Canary: menjalankan alur rilis yang sesungguhnya — pemasangan SDK, cap sync,
-    # Gradle assembleRelease — pada setiap push ke main, bukan pada saat tag
-    # sedang dipotong. Job ini memakai berkas workflow rilis lewat workflow_call,
-    # bukan menyalin langkahnya, supaya yang diuji benar-benar jalur rilis.
-    # `publish` bawaan workflow_call adalah false sehingga GitHub Release tidak
-    # pernah tersentuh; hanya push tag dan dispatch yang boleh menerbitkan.
-    # Hanya di main: pull request tidak perlu membayar build Android.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/release.yml
-    with:
-      publish: false
-    # `contents: write`, bukan `read`: GitHub memvalidasi izin job pemanggil
-    # terhadap izin yang diminta berkas yang dipanggil, bukan mengambil
-    # irisan keduanya — dengan `read` di sini workflow gagal sebelum job dimulai
-    # ("The workflow is requesting 'contents: write', but is only allowed
-    # 'contents: read'"). Karena `publish` false, tidak ada langkah yang memakai
-    # izin tulis itu; hanya step Create Release yang dilewati.
-    permissions:
-      contents: write

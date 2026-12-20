@@ -1,6 +1,4 @@
 import { useRef, useState, useCallback } from "react";
-import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
-import { Capacitor } from "@capacitor/core";
 import { detectDocumentEdges } from "./edgeDetect";
 import { perspectiveTransform } from "./perspective";
 import { enhanceDocument } from "./enhance";
@@ -19,50 +17,7 @@ export default function ScanPage() {
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  /** Capture from camera */
-  const captureFromCamera = async () => {
-    setError("");
-    try {
-      const photo = await Camera.getPhoto({
-        quality: 95,
-        resultType: CameraResultType.DataUrl,
-        source: CameraSource.Camera,
-        width: 2400,
-        correctOrientation: true,
-      });
-      if (photo.dataUrl) {
-        setOriginalUrl(photo.dataUrl);
-        setStep("crop");
-        await processImage(photo.dataUrl);
-      }
-    } catch (err: unknown) {
-      if (err instanceof Error && err.message.includes("User cancelled")) return;
-      setError("Gagal mengakses kamera. Coba upload foto.");
-    }
-  };
-
-  /** Pick from gallery */
-  const pickFromGallery = async () => {
-    setError("");
-    try {
-      const photo = await Camera.getPhoto({
-        quality: 95,
-        resultType: CameraResultType.DataUrl,
-        source: CameraSource.Photos,
-        width: 2400,
-      });
-      if (photo.dataUrl) {
-        setOriginalUrl(photo.dataUrl);
-        setStep("crop");
-        await processImage(photo.dataUrl);
-      }
-    } catch (err: unknown) {
-      if (err instanceof Error && err.message.includes("User cancelled")) return;
-      setError("Gagal membuka galeri.");
-    }
-  };
-
-  /** Handle file upload (web fallback) */
+  /** Handle file upload */
   const handleFile = async (file?: File | null) => {
     setError("");
     if (!file) return;
@@ -109,7 +64,7 @@ export default function ScanPage() {
   };
 
   /** Re-enhance with different mode */
-  const applyEnhance = useCallback(async () => {
+  const applyEnhance = useCallback(async (mode: "color" | "bw" | "gray") => {
     if (!processedUrl) return;
     setProcessing(true);
     try {
@@ -126,17 +81,20 @@ export default function ScanPage() {
       const ctx = canvas.getContext("2d")!;
       ctx.drawImage(img, 0, 0);
 
-      const enhanced = enhanceDocument(canvas, { mode: enhanceMode, contrast: 1.2, sharpen: true });
+      const enhanced = enhanceDocument(canvas, { mode, contrast: 1.2, sharpen: true });
       setEnhancedUrl(enhanced.toDataURL("image/png"));
     } finally {
       setProcessing(false);
     }
-  }, [processedUrl, enhanceMode]);
+  }, [processedUrl]);
 
   /** Re-enhance when mode changes */
   const handleModeChange = (mode: "color" | "bw" | "gray") => {
     setEnhanceMode(mode);
-    applyEnhance();
+    // Mode dioper eksplisit: memanggil applyEnhance() tanpa argumen di tick
+    // yang sama dengan setEnhanceMode masih membaca enhanceMode lama dari
+    // closure (klik pertama selalu me-render mode sebelumnya).
+    applyEnhance(mode);
   };
 
   /** Download result */
@@ -216,44 +174,29 @@ export default function ScanPage() {
       {step === "capture" && (
         <section className="panel">
           <div className="scan-capture-grid">
-            {Capacitor.isNativePlatform() ? (
-              <>
-                <button type="button" className="scan-capture-btn" onClick={captureFromCamera}>
-                  <span className="scan-capture-icon">📸</span>
-                  <span className="scan-capture-label">Ambil Foto</span>
-                  <span className="scan-capture-hint">Dari kamera HP</span>
-                </button>
-                <button type="button" className="scan-capture-btn" onClick={pickFromGallery}>
-                  <span className="scan-capture-icon">🖼️</span>
-                  <span className="scan-capture-label">Pilih dari Galeri</span>
-                  <span className="scan-capture-hint">Foto yang sudah ada</span>
-                </button>
-              </>
-            ) : (
-              <div
-                className={`upload-zone ${dragOver ? "dragging" : ""}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => inputRef.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOver(true);
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOver(false);
-                  handleFile(e.dataTransfer.files?.[0]);
-                }}
-              >
-                <div className="upload-icon">📤</div>
-                <h3>Seret & letakkan foto dokumen</h3>
-                <p>atau klik untuk memilih file — JPG, PNG</p>
-              </div>
-            )}
+            <div
+              className={`upload-zone ${dragOver ? "dragging" : ""}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => inputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                handleFile(e.dataTransfer.files?.[0]);
+              }}
+            >
+              <div className="upload-icon">📤</div>
+              <h3>Seret & letakkan foto dokumen</h3>
+              <p>atau klik untuk memilih file — JPG, PNG</p>
+            </div>
             <input
               ref={inputRef}
               type="file"

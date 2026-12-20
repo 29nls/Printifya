@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "printifya",
+  "main": "worker.js",
+  // 2026-12-16 = versi runtime workerd yang dipasang wrangler ini.
+  "compatibility_date": "2026-12-16",
+  // Tetap aktifkan workers.dev sebagai URL cadangan saat memakai custom domain.
+  "workers_dev": true,
+  // Custom Domain: record DNS + sertifikat dibuat otomatis oleh Cloudflare.
+  "routes": [
+    { "pattern": "print.maceng.my.id", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Hanya endpoint API yang menjalankan Worker; sisanya aset statis langsung.
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}

@@ -124,7 +124,8 @@ export function buildLetterHtml(data: LetterData, paper?: PaperSize): string {
     width: 220pt;
     margin-left: auto;
   }
-  .ttd .jabatan { margin-bottom: 64pt; }
+  .ttd .jabatan { margin-bottom: 2pt; }
+  .ttd .tanggal { margin-bottom: 64pt; }
   .ttd .nama { font-weight: 700; text-decoration: underline; }
 </style>
 </head>
@@ -156,6 +157,7 @@ ${body}
 
 <div class="ttd">
   <div class="jabatan">${esc(data.jabatan)}</div>
+  <div class="tanggal">${esc(formatTanggal(data.tanggal))}</div>
   <div class="nama">${esc(data.nama)}</div>
 </div>
 </body>

@@ -283,6 +283,10 @@ export function parseIppResponse(buffer: Uint8Array | ArrayBuffer): IppResponse 
   const jobAttributes: Record<string, string | number | boolean | string[]> = {};
 
   let currentGroup: Record<string, string | number | boolean | string[]> = operationAttributes;
+  // Nama atribut terakhir pada grup aktif: nilai tambahan satu atribut
+  // multi-nilai dikirim printer dengan name-length 0 (RFC 8011 §4.1.2),
+  // jadi namanya diwarisi dari atribut bernama sebelumnya.
+  let lastName = "";
   let offset = 8;
   const decoder = new TextDecoder();
 
@@ -294,14 +298,17 @@ export function parseIppResponse(buffer: Uint8Array | ArrayBuffer): IppResponse 
 
     if (tag === IPP_DELIMITERS.OPERATION_ATTRIBUTES) {
       currentGroup = operationAttributes;
+      lastName = "";
       continue;
     }
     if (tag === IPP_DELIMITERS.PRINTER_ATTRIBUTES) {
       currentGroup = printerAttributes;
+      lastName = "";
       continue;
     }
     if (tag === IPP_DELIMITERS.JOB_ATTRIBUTES) {
       currentGroup = jobAttributes;
+      lastName = "";
       continue;
     }
 
@@ -315,18 +322,35 @@ export function parseIppResponse(buffer: Uint8Array | ArrayBuffer): IppResponse 
     const nameLength = (bytes[offset] << 8) | bytes[offset + 1];
     offset += 2;
 
-    let name = "";
-    if (nameLength > 0 && offset + nameLength <= bytes.length) {
-      name = decoder.decode(bytes.subarray(offset, offset + nameLength));
-      offset += nameLength;
+    // Respons terpotong: sisa byte tidak bisa dipercaya sebagai atribut
+    // lanjutan — berhenti di sini daripada membaca nama/nilai dari posisi
+    // yang salah (offset bergeser membuat grup berikutnya berisi sampah).
+    if (offset + nameLength > bytes.length) {
+      offset = bytes.length;
+      break;
     }
 
-    if (offset + 2 > bytes.length) break;
+    let name = lastName;
+    if (nameLength > 0) {
+      name = decoder.decode(bytes.subarray(offset, offset + nameLength));
+      offset += nameLength;
+      lastName = name;
+    }
+
+    if (offset + 2 > bytes.length) {
+      offset = bytes.length;
+      break;
+    }
     const valueLength = (bytes[offset] << 8) | bytes[offset + 1];
     offset += 2;
 
+    if (offset + valueLength > bytes.length) {
+      offset = bytes.length;
+      break;
+    }
+
     let parsedVal: string | number | boolean = "";
-    if (valueLength > 0 && offset + valueLength <= bytes.length) {
+    if (valueLength > 0) {
       const valSlice = bytes.subarray(offset, offset + valueLength);
       if (tag === IPP_TAGS.BOOLEAN) {
         parsedVal = valSlice[0] !== 0;

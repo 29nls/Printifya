@@ -180,9 +180,13 @@ export default function A4SheetPreview({
       const el = sheetRef.current;
       if (!el) return -1;
       const rect = el.getBoundingClientRect();
+      // rect adalah kotak border lembar (termasuk padding = margin sentris
+      // layoutPx), jadi titik absolut diteruskan apa adanya —
+      // sheetCellAtPoint sendiri yang menguranginya. Mengurang padX/padY
+      // di sini akan menghitung margin dua kali dan menggeser sel tujuan.
       return sheetCellAtPoint(
-        e.clientX - rect.left - padX,
-        e.clientY - rect.top - padY,
+        e.clientX - rect.left,
+        e.clientY - rect.top,
         cols,
         rows,
         cellW,
@@ -190,7 +194,7 @@ export default function A4SheetPreview({
         layoutPx
       );
     },
-    [padX, padY, cols, rows, cellW, cellH, layoutPx]
+    [cols, rows, cellW, cellH, layoutPx]
   );
   const handleDragStart = useCallback((i: number) => {
     setDragFrom(i);

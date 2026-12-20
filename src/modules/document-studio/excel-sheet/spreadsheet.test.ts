@@ -134,6 +134,26 @@ describe("evaluateRaw — fungsi", () => {
     expect(evaluateRaw('=IF(0,"x","y")', grids)).toBe("y");
   });
 
+  it("IF malas: cabang mati tak dievaluasi (bukan NaN/error)", () => {
+    const grids = [g([])];
+    // Cabang mati berisi pembagian nol / nama tak dikenal / sampah:
+    // hasil cabang hidup tetap keluar, bukan NaN.
+    expect(evaluateRaw('=IF(1,"x",1/0)', grids)).toBe("x");
+    expect(evaluateRaw('=IF(0,1/0,"y")', grids)).toBe("y");
+    expect(evaluateRaw('=IF(1,"x",FOO)', grids)).toBe("x");
+    expect(evaluateRaw('=IF(0,FOO,"y")', grids)).toBe("y");
+    expect(evaluateRaw('=IF(1,"x",1+*2)', grids)).toBe("x");
+    // Error di cabang TERPILIH tetap muncul (1/0 = Infinity di evaluator ini,
+    // nama tak dikenal = NaN).
+    expect(evaluateRaw('=IF(0,"x",1/0)', grids)).toBe(Infinity);
+    expect(evaluateRaw('=IF(1,FOO,"y")', grids)).toBeNaN();
+    // IF bersarang di cabang mati ikut dilewati utuh.
+    expect(evaluateRaw('=IF(1,"x",IF(0,FOO,1/0))', grids)).toBe("x");
+    expect(evaluateRaw('=IF(0,IF(1,FOO,2),"y")', grids)).toBe("y");
+    // IF di dalam ekspresi lain tetap lazily benar.
+    expect(evaluateRaw('=IF(1,10,1/0)+1', grids)).toBe(11);
+  });
+
   it("CONCATENATE (angka ikut di-String) & LEN", () => {
     const grids = [g([])];
     expect(evaluateRaw('=CONCATENATE("a","b",1)', grids)).toBe("ab1");
@@ -341,6 +361,28 @@ describe("colHeader & buildCsv", () => {
     expect(parseCsv(semicolonCsv)).toEqual([
       ["Produk", "Harga", "Stok"],
       ["Kertas A4", "50000", "10"],
+    ]);
+  });
+
+  it("parseCsv: separator di dalam quote tak dihitung & sel dikutip tak di-trim", () => {
+    // Koma di dalam quote baris pertama lebih banyak dari titik-koma
+    // pemisah sebenarnya - detektor lama memilih koma (salah).
+    const semiQuoted =
+      '"Nama, Lengkap";Catatan\n"Budi, S.Kom, Jakarta, Indonesia";"  aktif  "';
+    expect(parseCsv(semiQuoted)).toEqual([
+      ["Nama, Lengkap", "Catatan"],
+      ["Budi, S.Kom, Jakarta, Indonesia", "  aktif  "],
+    ]);
+    // Sebaliknya: koma pemisah, titik-koma di dalam quote diabaikan.
+    const commaQuoted = 'A,B\n"x;y;z",2';
+    expect(parseCsv(commaQuoted)).toEqual([
+      ["A", "B"],
+      ["x;y;z", "2"],
+    ]);
+    // Sel tak dikutip tetap di-trim seperti sebelumnya.
+    expect(parseCsv(" A , B \n 1 , 2 ")).toEqual([
+      ["A", "B"],
+      ["1", "2"],
     ]);
   });
 });

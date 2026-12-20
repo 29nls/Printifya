@@ -30,6 +30,10 @@ export default function CropperEditor({
   useEffect(() => {
     const img = imgRef.current;
     if (!img) return;
+    // Foto/ukuran baru: badge deteksi lama (masih "found"/"none" dari
+    // cropper sebelumnya) tidak boleh tampil untuk instans baru sebelum
+    // deteksi barunya selesai.
+    setFaceStatus("idle");
 
     let cropper: Cropper | null = null;
     const init = () => {

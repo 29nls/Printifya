@@ -20,9 +20,15 @@ const fmtCm = (n: number) => n.toFixed(2).replace(/\.?0+$/, "");
 
 export default function CustomSizePage() {
   // Ukuran kustom — default dari localStorage, disimpan ulang setiap berubah.
-  const [widthCm, setWidthCm] = useState(() => loadCustomSize().widthCm);
-  const [heightCm, setHeightCm] = useState(() => loadCustomSize().heightCm);
-  const [dpi, setDpi] = useState(() => loadCustomSize().dpi);
+  // Input disimpan sebagai teks mentah dan angka validnya diturunkan lewat
+  // clamp: clamp langsung pada onChange menelan ketikan per digit (mis.
+  // mengetik DPI "150" diawali "1" → langsung 72, lalu "0" → 600).
+  const [widthRaw, setWidthRaw] = useState(() => String(loadCustomSize().widthCm));
+  const [heightRaw, setHeightRaw] = useState(() => String(loadCustomSize().heightCm));
+  const [dpiRaw, setDpiRaw] = useState(() => String(loadCustomSize().dpi));
+  const widthCm = clampNum(widthRaw, 0.5, 30);
+  const heightCm = clampNum(heightRaw, 0.5, 30);
+  const dpi = clampNum(dpiRaw, 72, 600);
 
   useEffect(() => {
     saveCustomSize({ widthCm, heightCm, dpi });
@@ -31,9 +37,9 @@ export default function CustomSizePage() {
   /** Reset ukuran kustom tersimpan ke default. */
   const handleResetPrefs = () => {
     clearCustomSize();
-    setWidthCm(3);
-    setHeightCm(4);
-    setDpi(300);
+    setWidthRaw("3");
+    setHeightRaw("4");
+    setDpiRaw("300");
   };
 
   const size: PasFotoSize = useMemo(
@@ -75,8 +81,11 @@ export default function CustomSizePage() {
               min={0.5}
               max={30}
               step={0.1}
-              value={widthCm}
-              onChange={(e) => setWidthCm(clampNum(e.target.value, 0.5, 30))}
+              value={widthRaw}
+              onChange={(e) => setWidthRaw(e.target.value)}
+              onBlur={(e) =>
+                setWidthRaw(String(clampNum(e.target.value, 0.5, 30)))
+              }
             />
           </label>
           <label>
@@ -86,8 +95,11 @@ export default function CustomSizePage() {
               min={0.5}
               max={30}
               step={0.1}
-              value={heightCm}
-              onChange={(e) => setHeightCm(clampNum(e.target.value, 0.5, 30))}
+              value={heightRaw}
+              onChange={(e) => setHeightRaw(e.target.value)}
+              onBlur={(e) =>
+                setHeightRaw(String(clampNum(e.target.value, 0.5, 30)))
+              }
             />
           </label>
           <label>
@@ -97,8 +109,11 @@ export default function CustomSizePage() {
               min={72}
               max={600}
               step={1}
-              value={dpi}
-              onChange={(e) => setDpi(clampNum(e.target.value, 72, 600))}
+              value={dpiRaw}
+              onChange={(e) => setDpiRaw(e.target.value)}
+              onBlur={(e) =>
+                setDpiRaw(String(clampNum(e.target.value, 72, 600)))
+              }
             />
           </label>
         </div>

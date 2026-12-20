@@ -1,15 +1,11 @@
 /**
  * Registrasi service worker PWA.
  *
- * Hanya di build produksi dan hanya di web: di dev server SW akan menyajikan
- * aset basi dan mematikan HMR, dan di dalam APK Capacitor seluruh aset sudah
- * lokal (registrasi justru bisa menahan pembaruan WebView).
+ * Hanya di build produksi: di dev server SW akan menyajikan aset basi dan
+ * mematikan HMR.
  */
-import { Capacitor } from "@capacitor/core";
-
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD) return;
-  if (Capacitor.isNativePlatform()) return;
   if (!("serviceWorker" in navigator)) return;
 
   window.addEventListener("load", () => {

@@ -444,10 +444,16 @@ class ExprParser {
         this.next();
         const fnName = t.toUpperCase();
         const args: EvalValue[] = [];
+        // Rentang token per argumen (untuk IF malas, lihat di bawah) +
+        // penanda argumen rentang (yang perlu dipaparkan jadi banyak nilai).
+        const argTokenRanges: Array<[number, number]> = [];
+        let sawRange = false;
         if (this.peek() !== ")") {
           for (;;) {
+            const argStart = this.pos;
             const range = this.peekRange();
             if (range) {
+              sawRange = true;
               if (range.sheet !== undefined) {
                 this.next(); // nama lembar
                 this.next(); // "!"
@@ -468,8 +474,29 @@ class ExprParser {
                 )
               );
             } else {
-              args.push(this.cmp());
+              try {
+                args.push(this.cmp());
+              } catch (e) {
+                // Argumen IF yang melempar (nama tak dikenal, operator
+                // sampah) tak boleh menggagalkan rumus bila ia cabang
+                // mati - nilai semu NaN disimpan, cabang terpilih tetap
+                // dievaluasi ulang dari tokennya di bawah. Fungsi lain
+                // tetap melempar seperti sebelumnya.
+                if (fnName !== "IF") throw e;
+                args.push(NaN);
+                let depth = 0;
+                while (this.pos < this.tokens.length) {
+                  const tk = this.tokens[this.pos];
+                  if (tk === "(") depth++;
+                  else if (tk === ")") {
+                    if (depth === 0) break;
+                    depth--;
+                  } else if (tk === "," && depth === 0) break;
+                  this.pos++;
+                }
+              }
             }
+            argTokenRanges.push([argStart, this.pos]);
             if (this.peek() === ",") {
               this.next();
               continue;
@@ -478,6 +505,29 @@ class ExprParser {
           }
         }
         if (this.next() !== ")") throw new Error("kurung fungsi tak tertutup");
+        // IF dievaluasi malas: hanya cabang yang dipilih yang menghasilkan
+        // nilai. applyFunction menyebar NaN bila argumen mana pun error,
+        // sehingga `=IF(1,"x",TAKDIKENAL(1))` / `=IF(1,"x","a"+1)` dulu
+        // mengembalikan error walau cabang error tidak dipilih (di Excel
+        // kedua rumus itu menghasilkan "x"). Cabang terpilih dievaluasi
+        // ulang dari potongan tokennya; error di cabang terpilih tetap
+        // menjadi error. Argumen rentang (A1:B2) tetap jalur lama karena
+        // satu argumennya memaparkan banyak nilai.
+        if (fnName === "IF" && !sawRange && args.length >= 3) {
+          const cond = args[0];
+          if (isErr(cond)) return NaN;
+          const [s, e] = argTokenRanges[isTruthy(cond) ? 1 : 2];
+          try {
+            return new ExprParser(
+              this.tokens.slice(s, e),
+              this.getRef,
+              this.grids,
+              this.currentSheet
+            ).parse();
+          } catch {
+            return NaN;
+          }
+        }
         return applyFunction(fnName, args);
       }
       // Referensi sel (A1)?
@@ -654,13 +704,42 @@ export function parseCsv(text: string): string[][] {
   let row: string[] = [];
   let cell = "";
   let insideQuotes = false;
-
-  // Deteksi separator baris pertama: koma, titik-koma, atau tab
+  // Sel yang dimulai dengan quote mempertahankan isinya apa adanya
+  // (termasuk spasi tepi); trim hanya untuk sel tak dikutip.
+  let cellQuoted = false;
+  const pushCell = (): void => {
+    row.push(cellQuoted ? cell : cell.trim());
+    cell = "";
+    cellQuoted = false;
+  };
+  // Deteksi separator baris pertama: koma, titik-koma, atau tab.
+  // Hanya separator di luar quote yang dihitung - koma di dalam
+  // `"Budi, S.Kom"` bukan pemisah kolom.
   let sep = ",";
   const firstLine = clean.split(/\r?\n/)[0] || "";
-  const commaCount = (firstLine.match(/,/g) || []).length;
-  const semiCount = (firstLine.match(/;/g) || []).length;
-  const tabCount = (firstLine.match(/\t/g) || []).length;
+  let commaCount = 0;
+  let semiCount = 0;
+  let tabCount = 0;
+  {
+    let inQ = false;
+    for (let k = 0; k < firstLine.length; k++) {
+      const fc = firstLine[k];
+      if (inQ) {
+        if (fc === '"') {
+          if (firstLine[k + 1] === '"') k++;
+          else inQ = false;
+        }
+      } else if (fc === '"') {
+        inQ = true;
+      } else if (fc === ",") {
+        commaCount++;
+      } else if (fc === ";") {
+        semiCount++;
+      } else if (fc === "\t") {
+        tabCount++;
+      }
+    }
+  }
   if (tabCount > commaCount && tabCount > semiCount) {
     sep = "\t";
   } else if (semiCount > commaCount) {
@@ -689,13 +768,14 @@ export function parseCsv(text: string): string[][] {
     }
 
     if (ch === '"') {
+      if (cell === "") cellQuoted = true;
       insideQuotes = true;
       i++;
       continue;
     }
 
     if (ch === sep) {
-      row.push(cell.trim());
+      pushCell();
       cell = "";
       i++;
       continue;
@@ -703,7 +783,7 @@ export function parseCsv(text: string): string[][] {
 
     if (ch === "\r") {
       if (clean[i + 1] === "\n") i++;
-      row.push(cell.trim());
+      pushCell();
       rows.push(row);
       row = [];
       cell = "";
@@ -712,7 +792,7 @@ export function parseCsv(text: string): string[][] {
     }
 
     if (ch === "\n") {
-      row.push(cell.trim());
+      pushCell();
       rows.push(row);
       row = [];
       cell = "";
@@ -725,8 +805,8 @@ export function parseCsv(text: string): string[][] {
   }
 
   // Sisa sel / baris terakhir
-  if (cell !== "" || row.length > 0) {
-    row.push(cell.trim());
+  if (cell !== "" || cellQuoted || row.length > 0) {
+    pushCell();
     rows.push(row);
   }
 

@@ -22,6 +22,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Helper preload Vite adalah modul virtual: tanpa pin di sini Rollup
+          // bisa menaruhnya di chunk vendor-jspdf, membuat entry mengimpor
+          // chunk jsPDF dan melanggar guard smoke.
+          if (id.includes("preload-helper")) {
+            return "vendor-react";
+          }
           if (id.includes("node_modules")) {
             if (
               id.includes("react") ||
@@ -35,9 +41,6 @@ export default defineConfig({
             }
             if (id.includes("jspdf")) {
               return "vendor-jspdf";
-            }
-            if (id.includes("@capacitor")) {
-              return "vendor-capacitor";
             }
             if (id.includes("cropperjs")) {
               return "vendor-cropper";

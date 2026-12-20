@@ -303,7 +303,7 @@ export function printLayoutPdf(
 
 // --- Native Share ---
 
-/** Bagikan PDF pas foto via native share sheet (Android) atau Web Share API. */
+/** Bagikan PDF pas foto via Web Share API (fallback unduh). */
 export async function sharePasFotoPdf(
   size: PasFotoSize,
   dataUrl: string,
@@ -320,7 +320,7 @@ export async function sharePasFotoPdf(
   });
 }
 
-/** Bagikan PDF layout via native share sheet. */
+/** Bagikan PDF layout via Web Share API (fallback unduh). */
 export async function shareLayoutPdf(
   size: PasFotoSize,
   srcs: string[],

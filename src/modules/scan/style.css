@@ -14,41 +14,6 @@
   flex-wrap: wrap;
 }
 
-.scan-capture-btn {
-  flex: 1;
-  min-width: 180px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 28px 20px;
-  border: 2px dashed var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  cursor: pointer;
-  transition: border-color 0.1s, background 0.1s;
-}
-
-.scan-capture-btn:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.scan-capture-icon {
-  font-size: 2rem;
-}
-
-.scan-capture-label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.scan-capture-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
 /* Processing */
 
 .scan-processing {
@@ -136,11 +101,6 @@
 /* Responsive */
 
 @media (max-width: 600px) {
-  .scan-capture-btn {
-    min-width: 140px;
-    padding: 20px 16px;
-  }
-
   .scan-preview-row {
     grid-template-columns: 1fr;
   }

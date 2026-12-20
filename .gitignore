@@ -6,3 +6,5 @@ npm-debug.log*
 .freebuff
 
 tsconfig.tsbuildinfo
+.wrangler
+.dev.vars*

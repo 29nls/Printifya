@@ -107,4 +107,47 @@ describe("IPP Protocol Packet Builder & Parser", () => {
     const invalidShort = new Uint8Array([0x01, 0x01, 0x00]);
     expect(() => parseIppResponse(invalidShort)).toThrowError(/terlalu pendek/);
   });
+
+  it("nilai tambahan atribut multi-nilai (name-length 0) tergabung ke atribut induknya", () => {
+    // RFC 8011 §4.1.2: nilai ke-2 dst. satu atribut dikirim dengan
+    // name-length 0; nilainya harus masuk array atribut bernama sebelumnya.
+    const enc = new TextEncoder();
+    const respBytes = new Uint8Array([
+      0x01, 0x01,
+      0x00, 0x00,
+      0x00, 0x00, 0x00, 0x01,
+      IPP_DELIMITERS.PRINTER_ATTRIBUTES,
+      // Atribut bernama: media-supported = "iso_a4_210x297mm"
+      IPP_TAGS.KEYWORD, 0x00, 0x0f,
+      ...enc.encode("media-supported"),
+      0x00, 0x10, ...enc.encode("iso_a4_210x297mm"),
+      // Nilai tambahan untuk atribut yang sama: name-length 0.
+      IPP_TAGS.KEYWORD, 0x00, 0x00,
+      0x00, 0x06, ...enc.encode("letter"),
+      IPP_DELIMITERS.END_OF_ATTRIBUTES,
+    ]);
+
+    const parsed = parseIppResponse(respBytes);
+    expect(parsed.printerAttributes?.["media-supported"]).toEqual([
+      "iso_a4_210x297mm",
+      "letter",
+    ]);
+  });
+
+  it("respons terpotong di tengah atribut berhenti tanpa atribut sampah", () => {
+    const enc = new TextEncoder();
+    const respBytes = new Uint8Array([
+      0x01, 0x01,
+      0x00, 0x00,
+      0x00, 0x00, 0x00, 0x01,
+      IPP_DELIMITERS.PRINTER_ATTRIBUTES,
+      IPP_TAGS.KEYWORD,
+      0x00, 0x64, // klaim name-length 100, tersisa hanya "abc"
+      ...enc.encode("abc"),
+    ]);
+
+    const parsed = parseIppResponse(respBytes);
+    expect(parsed.printerAttributes).toEqual({});
+    expect(parsed.data).toBeUndefined();
+  });
 });
